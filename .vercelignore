@@ -1,0 +1,13 @@
+.git
+.data
+.env*
+!.env.example
+artifacts
+test-results
+playwright-report
+tests
+docs
+changes
+AGENTS.md
+CLAUDE.md
+*.tsbuildinfo
