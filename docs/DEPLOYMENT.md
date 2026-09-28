@@ -31,9 +31,13 @@ The migration enables RLS, revokes public/authenticated access, and restricts th
 
 Authenticated CLI flow: `vercel link --yes --project relaseal`, `vercel` (preview), verify, `vercel --prod`. Add environment values with `vercel env add NAME production`, then redeploy. Never commit real env files or put secrets into CLI command history. Enable Web Analytics in Vercel project settings; check events after real traffic arrives.
 
+Current project is already deployed at https://relaseal.vercel.app. Canonical origin and Web Analytics are configured. Pageview and custom-event ingestion returned 200 during verification.
+
+GitHub pushes to `ect2000/Relaseal` work, but Vercel's GitHub integration cannot yet access this repository. Grant the Vercel GitHub App access in the repository/account installation settings, then run `vercel git connect https://github.com/ect2000/Relaseal --yes`. Until then use `vercel deploy --prod` for future changes.
+
 ## Failure behavior
 
-- Missing production storage: disabled form, API 503, no success message.
+- Missing production storage or publishable operator name/contact: disabled form, API 503, no success message.
 - Database or limiter unavailable: 503, no success event.
 - Invalid form/URL: 400; wrong origin: 403; too many submissions: 429; oversized body: 413.
 - No email confirmation or notification service is configured. Pilot owner must review stored leads in Supabase.

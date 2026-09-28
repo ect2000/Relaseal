@@ -27,4 +27,31 @@ Repository `ect2000/Relaseal` was empty, with an unborn main branch and no pendi
 
 ## Verification / deployment
 
-Work in progress; actual commands, visual QA, production URL and remaining dependencies will be recorded in `docs/VERIFICATION.md` before handoff.
+Completed implementation and public deployment; production lead collection remains configuration-blocked as described below.
+
+- Public URL: https://relaseal.vercel.app
+- Local URL: http://localhost:3000
+- Vercel project: `relaseal`.
+- Final app deployment: `dpl_4bexuRfv8Mgn8qYkrfs6BywKSpSR`, https://relaseal-8aq369obv-3eemiliocastejon-gmailcoms-projects.vercel.app; state READY, production alias verified.
+- App source commit: `6598e1f` (`feat: launch Relaseal landing and interactive release demo`), pushed to `origin/main`. The following documentation-only commit closes this record without changing deployed application code.
+- Lint, typecheck, production builds and four unit tests passed. Five Playwright E2E tests passed.
+- Final measured mobile Lighthouse: Performance 100, Accessibility 100, Best Practices 100, SEO 100. Axe found no violations in checked pages or the reporting dialog.
+- Visual checks covered desktop/mobile landing and workspace; 1280×800 explicitly checked. Seven requested widths had no document overflow. A final dialog-centering correction was visually verified locally and in production.
+- Real analytics pageview and custom-event requests returned 200 after enabling Vercel Web Analytics. Production canonical origin and security headers were verified.
+- Production lead API returns 503 and the submit button is disabled: Supabase URL/service role and actual operator name/contact have not been supplied. No live lead was stored or falsely acknowledged.
+- `.env.local`, local test leads and screenshots/reports are ignored; `.vercelignore` excludes them from deployment uploads.
+- Git push succeeded. Vercel GitHub auto-deploy connection failed both before and after the initial push. The Vercel GitHub integration needs access to `ect2000/Relaseal`; CLI deployments work independently. Do not confuse this with a Git push failure.
+
+## Final corrections after QA
+
+- Gave workspace navigation a stable accessible name independent of badge counts.
+- Wrapped change-description text for reliable semantics/testing.
+- Increased sidebar caption contrast and corrected passport heading order.
+- Added an accessible dialog title and explicit centering after Tailwind's reset removed browser margins.
+- Removed a social-image glyph that caused an optional font-download warning.
+- Preserved attribution through internal full navigations; only external referrer origins are retained.
+- Made optional analytics tolerate unavailable browser storage.
+- Exported selected historical release metadata consistently in demo JSON.
+- Formatted source and recorded complete implementation coverage in `/docs/REQUIREMENTS.md`.
+
+Full evidence, limitations and operations: [verification](../docs/VERIFICATION.md), [deployment](../docs/DEPLOYMENT.md), [documentation index](../docs/README.md).

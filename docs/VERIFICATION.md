@@ -2,14 +2,14 @@
 
 ## Checks executed
 
-| Check | Result |
-|---|---|
-| `npm run lint` | Passed, zero warnings/errors after configuration cleanup |
-| `npm run typecheck` | Passed |
-| `npm test` | 4/4 passed: lead normalization, required fields/consent/limits, URL safety, attribution/source |
-| `npm run build` | Passed locally and in Vercel Linux production build |
-| `npm run test:e2e` | 5/5 passed in Chromium, using a local production server at port 3100 |
-| `git diff --check` | Passed |
+| Check               | Result                                                                                         |
+| ------------------- | ---------------------------------------------------------------------------------------------- |
+| `npm run lint`      | Passed, zero warnings/errors after configuration cleanup                                       |
+| `npm run typecheck` | Passed                                                                                         |
+| `npm test`          | 4/4 passed: lead normalization, required fields/consent/limits, URL safety, attribution/source |
+| `npm run build`     | Passed locally and in Vercel Linux production build                                            |
+| `npm run test:e2e`  | 5/5 passed in Chromium, using a local production server at port 3100                           |
+| `git diff --check`  | Passed                                                                                         |
 
 E2E covers landing → demo → product → release → SBOM/changes → pilot → persistence → thank-you; all workspace sections; browser back; historical release selection; export download; tab keyboard navigation; modal escape; missing/foreign Origin; malformed URL; oversized request; rate limit; scanner URL handoff; public routes and 404.
 
@@ -49,4 +49,6 @@ Screenshots/reports remain under local ignored `artifacts/`; they are not produc
 2. Supply `LEGAL_OPERATOR_NAME` and `LEGAL_CONTACT_EMAIL`; publish confirmed additional legal information where applicable. Hosted collection is disabled until identity/contact are set.
 3. Verify production database insert/readback/deletion with a designated test record after setup. Review leads manually in Supabase; no notification/email pipeline exists.
 
-GitHub connection status and final deployment identity are recorded in the change log at handoff.
+Git push succeeded to `origin/main`. Vercel's GitHub integration still requires repository access, so automatic deployments on push are not configured. CLI deployments succeed. Final app deployment `dpl_4bexuRfv8Mgn8qYkrfs6BywKSpSR` is READY and aliased publicly. The final public API check confirmed 503 for a designated fictional request; no live storage was attempted. The final dialog bounding box was centered correctly.
+
+App source commit `6598e1f` matches the deployed application files; the subsequent documentation-only commit records these outcomes. Detailed change history is in `/changes`.
