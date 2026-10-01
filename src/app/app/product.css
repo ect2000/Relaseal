@@ -169,7 +169,7 @@
 /* Print report */
 @media print {
   body { background: #fff; color: #000; }
-  .rs-noprint, .rs-side, .rs-top { display: none !important; }
+  .rs-noprint, .rs-side, .rs-top, .rs-tabs, .rs-crumbs { display: none !important; }
   .rs-shell { display: block; }
   .rs-content { padding: 0; }
   .rs-report { color: #111; }
@@ -182,6 +182,7 @@
 /* Responsive */
 @media (max-width: 1240px) {
   .rs-grid.side { grid-template-columns: minmax(0, 1fr); }
+  .rs-detail-first { order: -1; }
 }
 @media (max-width: 1080px) {
   .rs-grid.cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

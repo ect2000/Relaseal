@@ -56,7 +56,7 @@ export class GitHubProvider implements SourceProvider {
 
   private async request(path: string, init: RequestInit & { allow404?: boolean } = {}): Promise<Response> {
     const token = await this.token();
-    const res = await this.fetchImpl(`${GITHUB_API}${path}`, {
+    const res = await networkCall("GitHub", () => this.fetchImpl(`${GITHUB_API}${path}`, {
       ...init,
       headers: {
         Accept: "application/vnd.github+json",
@@ -68,7 +68,7 @@ export class GitHubProvider implements SourceProvider {
       redirect: init.redirect ?? "follow",
       signal: init.signal ?? AbortSignal.timeout(20000),
       cache: "no-store",
-    });
+    }));
     if (res.status === 404 && init.allow404) return res;
     if (res.status >= 400) {
       const remaining = res.headers.get("x-ratelimit-remaining");
@@ -153,10 +153,21 @@ export class GitHubProvider implements SourceProvider {
       if (!target || target.protocol !== "https:" || !ASSET_HOSTS.some((h) => h.test(target.hostname)))
         throw new ProviderError("Unexpected asset download redirect");
       // Signed URL: no credentials forwarded to the storage host.
-      body = await this.fetchImpl(target, { signal: AbortSignal.timeout(60000), cache: "no-store", redirect: "error" });
+      body = await networkCall("GitHub asset storage", () => this.fetchImpl(target, { signal: AbortSignal.timeout(60000), cache: "no-store", redirect: "error" }));
       if (!body.ok) throw new ProviderError(`Asset download failed (${body.status})`, body.status, true);
     }
     return readCapped(body, maxBytes);
+  }
+}
+
+/** Turns transport failures (DNS, TLS, timeouts) into retryable provider errors. */
+export async function networkCall<T>(service: string, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof ProviderError) throw e;
+    const timeout = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
+    throw new ProviderError(`${service} could not be reached (${timeout ? "timeout" : "network error"}). It will be retried automatically.`, undefined, true);
   }
 }
 

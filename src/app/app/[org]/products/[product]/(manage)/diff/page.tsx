@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { requireOrg } from "@/server/auth/guard";
@@ -8,7 +7,7 @@ import { getProductBySlug } from "@/server/services/products";
 import { releaseDiff } from "@/server/services/exports";
 import { sortReleases } from "@/server/domain/versions";
 import { ServiceError } from "@/server/services/core";
-import { DiffView } from "../releases/[release]/tabs";
+import { DiffView } from "../../releases/[release]/tabs";
 
 export const metadata = { title: "Release diff" };
 
@@ -39,19 +38,12 @@ export default async function DiffPage({
     }
   });
   if (!data) notFound();
-  const { product, list, result } = data;
+  const { list, result } = data;
   return (
     <div className="rs-stack">
-      <nav className="rs-crumbs" aria-label="Breadcrumb">
-        <Link href={`/app/${slug}/products`}>Products</Link>
-        <span aria-hidden>/</span>
-        <Link href={`/app/${slug}/products/${product.slug}`}>{product.name}</Link>
-        <span aria-hidden>/</span>
-        <span aria-current="page">Diff</span>
-      </nav>
       <div className="rs-head">
         <div>
-          <h1 className="rs-h1">Release diff</h1>
+          <h2 className="rs-h2" style={{ fontSize: 18 }}>Release diff</h2>
           <p className="rs-sub">What changed between two releases: components, vulnerabilities, decisions, checks and evidence.</p>
         </div>
         <form className="rs-row" action="">

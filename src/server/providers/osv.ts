@@ -1,7 +1,7 @@
 // OSV.dev vulnerability provider (https://google.github.io/osv.dev/api/).
 // OSV aggregates GitHub Security Advisories, PyPA, Go, RustSec, etc. Relaseal records
 // the source of each finding; it is not an authoritative vulnerability database.
-import type { Fetch } from "./github/provider";
+import { networkCall, type Fetch } from "./github/provider";
 import {
   ProviderError,
   type VulnerabilityProvider,
@@ -98,13 +98,15 @@ export class OsvProvider implements VulnerabilityProvider {
   constructor(private fetchImpl: Fetch = fetch) {}
 
   private async post(path: string, body: unknown) {
-    const res = await this.fetchImpl(`${OSV}${path}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "User-Agent": "Relaseal" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(30000),
-      cache: "no-store",
-    });
+    const res = await networkCall("OSV.dev", () =>
+      this.fetchImpl(`${OSV}${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "User-Agent": "Relaseal" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(30000),
+        cache: "no-store",
+      }),
+    );
     if (!res.ok) throw new ProviderError(`OSV error ${res.status}`, res.status, res.status >= 500 || res.status === 429);
     return (await res.json()) as J;
   }
@@ -113,11 +115,13 @@ export class OsvProvider implements VulnerabilityProvider {
   private async details(id: string): Promise<J> {
     const hit = this.detailCache.get(id);
     if (hit) return hit;
-    const res = await this.fetchImpl(`${OSV}/vulns/${encodeURIComponent(id)}`, {
-      signal: AbortSignal.timeout(20000),
-      cache: "no-store",
-      headers: { "User-Agent": "Relaseal" },
-    });
+    const res = await networkCall("OSV.dev", () =>
+      this.fetchImpl(`${OSV}/vulns/${encodeURIComponent(id)}`, {
+        signal: AbortSignal.timeout(20000),
+        cache: "no-store",
+        headers: { "User-Agent": "Relaseal" },
+      }),
+    );
     if (!res.ok) throw new ProviderError(`OSV error ${res.status}`, res.status, res.status >= 500 || res.status === 429);
     const body = (await res.json()) as J;
     this.detailCache.set(id, body);

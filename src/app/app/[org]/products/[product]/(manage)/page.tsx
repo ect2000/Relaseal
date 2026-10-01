@@ -13,8 +13,7 @@ import { ServiceError } from "@/server/services/core";
 import { githubAppConfigured } from "@/server/env";
 import { ActionForm, SubmitButton } from "@/components/app/forms";
 import { ApprovalChip, Bar, When } from "@/components/app/bits";
-import { TYPE_LABEL } from "@/components/app/labels";
-import { addReleaseAction, connectRepositoryAction, syncRepositoryAction, updatePolicyAction } from "../../actions";
+import { addReleaseAction, connectRepositoryAction, syncRepositoryAction, updatePolicyAction } from "../../../actions";
 
 export async function generateMetadata({ params }: { params: Promise<{ org: string; product: string }> }) {
   const { org, product } = await params;
@@ -48,19 +47,11 @@ export default async function ProductPage({ params }: { params: Promise<{ org: s
 
   return (
     <div className="rs-stack">
-      <nav className="rs-crumbs" aria-label="Breadcrumb">
-        <Link href={`/app/${slug}/products`}>Products</Link>
-        <span aria-hidden>/</span>
-        <span aria-current="page">{product.name}</span>
-      </nav>
-      <div className="rs-head">
-        <div>
-          <h1 className="rs-h1">{product.name}</h1>
-          <p className="rs-sub">
-            {TYPE_LABEL[product.productType]} · {list.total} release{list.total === 1 ? "" : "s"}
-            {product.description ? ` · ${product.description}` : ""}
-          </p>
-        </div>
+      <div className="rs-row" style={{ justifyContent: "space-between" }}>
+        <p className="rs-sub" style={{ margin: 0 }}>
+          {list.total} release{list.total === 1 ? "" : "s"}
+          {product.description ? ` · ${product.description}` : ""}
+        </p>
         {list.items.length >= 2 && (
           <Link className="rs-btn" href={`${base}/diff?from=${list.items[1].id}&to=${list.items[0].id}`}>
             <GitCompare size={14} /> Compare releases

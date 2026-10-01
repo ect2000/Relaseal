@@ -219,3 +219,12 @@ test("OSV alias groups collapse into one finding", async () => {
   assert.equal(out[1].severity, "HIGH");
   assert.deepEqual(out[1].aliases, ["CVE-2021-23337", "GHSA-r5fr-rjxr-66jc"]);
 });
+
+test("transport failures become retryable provider errors", async () => {
+  const { ProviderError } = await import("../../src/server/providers/types");
+  const down = (async () => {
+    throw new TypeError("fetch failed");
+  }) as unknown as typeof fetch;
+  const gh = new GitHubProvider(async () => null, down);
+  await assert.rejects(gh.getRepository({ owner: "a", name: "b" }), (e: unknown) => e instanceof ProviderError && e.retryable && /could not be reached/.test(e.message));
+});

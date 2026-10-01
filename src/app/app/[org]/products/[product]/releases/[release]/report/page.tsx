@@ -7,7 +7,7 @@ import { listMembers } from "@/server/services/orgs";
 import { ServiceError } from "@/server/services/core";
 import { STATUS_LABEL } from "@/server/domain/vex";
 import { EVIDENCE_TYPE_LABEL } from "@/components/app/labels";
-import { PrintButton } from "./print-button";
+import { PrintButton } from "@/components/app/print-button";
 
 export const metadata = { title: "Release Passport report" };
 
