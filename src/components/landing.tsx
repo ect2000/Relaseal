@@ -43,7 +43,9 @@ export function Landing() {
                 traceable evidence record for every version you ship.
               </p>
               <div className="actions">
-                <CTA event="hero_pilot_clicked" />
+                <CTA href="/signup" event="hero_signup_clicked">
+                  Generate your first Release Passport
+                </CTA>
                 <CTA href="/demo" secondary event="hero_demo_clicked">
                   Explore the demo
                 </CTA>
@@ -143,7 +145,7 @@ export function Landing() {
               [
                 "01",
                 "Connect your engineering workflow",
-                "Planned integrations for GitHub, GitLab, CI/CD and your security tools.",
+                "Connect GitHub today, or push releases and SBOMs from any CI through the API. GitLab and Bitbucket connectors are planned.",
               ],
               [
                 "02",

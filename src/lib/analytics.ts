@@ -2,6 +2,7 @@
 import { track } from "@vercel/analytics";
 export type AnalyticsEvent =
   | "hero_pilot_clicked"
+  | "hero_signup_clicked"
   | "hero_demo_clicked"
   | "demo_opened"
   | "demo_release_opened"

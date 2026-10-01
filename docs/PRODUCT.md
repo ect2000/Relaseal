@@ -1,21 +1,32 @@
-# Product implementation
+# Product
 
-Relaseal: **Evidence for every release.** Release Passport is the principal feature. Audience: manufacturers shipping software or connected products in Europe, with product-specific scope evaluation.
+**Relaseal — evidence for every release.** Release-centric evidence infrastructure for software and connected-product manufacturers. CRA is the first framework.
 
-## Real today
+## What is real (works against real data)
 
-Landing; responsive public demo; navigation and browser history; interactive passport tabs; demo JSON export; reporting-package dialog; official links; source-aware pilot form; server validation; local development persistence; Supabase adapter and SQL migration; analytics instrumentation; SEO routes and metadata.
+- Accounts, organizations, roles (Owner, Admin, Security, Engineer, Viewer), invitations.
+- Products, repositories (GitHub public repos without credentials; private via GitHub App once configured), releases (discovered, by tag, manual, or via API).
+- Evidence capture per release: commit/tag, GitHub release metadata, Actions runs, check runs (security/test classified), release assets with SHA-256 digests (GitHub-reported or computed), SBOM assets.
+- SBOM import (CycloneDX/SPDX JSON) with component explorer and licence breakdown; OSV.dev correlation; daily rescans.
+- VEX decisions with history; release risk review; approvals bound to the passport digest; completeness; release diff; JSON / CycloneDX VEX / SBOM / printable exports with independently verifiable digest.
+- Phase 2: product profile, support lifecycle, scope assistant, CRA requirement map with control evaluation and evidence linking, risk register, Annex VII technical file, Article 14 incident cases and report drafts.
+- Phase 3: public API with scoped tokens, signed webhooks, framework catalogue, Ask Relaseal.
+- Hash-chained, append-only audit log.
 
-Production lead storage is real only once a Supabase project, migration and server credential are configured. Until then a 503 is returned and the form explicitly states registration is unavailable. There is no false success.
+Verified end to end on `aquasecurity/trivy` (5 releases: CI runs, checks, 47 assets, SBOM, 17–78 OSV findings per release).
 
-## Demo and planned
+## Demo (fictional, isolated)
 
-Northstar Devices GmbH, all three products, releases, metrics, support periods, vulnerabilities, evidence and reviews are fictional. The 14-release/184-component/27-evidence metrics describe the scenario; tables intentionally show representative subsets with labels. Security states do not assess the listed real library versions.
+`/demo` remains the fictional Northstar Devices GmbH walkthrough. It is client-side only, never touches the database and is labelled as demo data.
 
-The principal detailed passport is Northstar Agent. Other product screens show an illustrative summary. Sample release history is navigable; its underlying evidence is a representative shared fixture, not an independently generated historical dataset.
+## Planned (not available)
 
-GitHub, GitLab, CI/CD, scanners, SBOM generation and continuous collection are planned. Scanner interest captures an early-access request and performs no analysis. ENISA button opens the official portal; the app neither authenticates nor submits.
+Native GitLab/Bitbucket/Azure DevOps connectors, notifications, MFA/SSO, additional frameworks, AI-drafted documentation. See `ROADMAP.md`.
 
-## Pilot proposition
+## Language rules
 
-Product mapping, evidence baseline, sample passport, SBOM workflow review, evidence-gap mapping and Article 14 workflow preparation. Agree a paid scope with a real customer; do not promise certification, conformity, legal advice or guaranteed response times.
+Use: evidence completeness, Release Passport, evidence graph, affected releases, review required, evidence available, technical file. Never: "compliant", "certified", "compliance score". Relaseal is not a notified body and does not certify conformity.
+
+## Founding pilot
+
+Product mapping, repository connection, SBOM baseline, Release Passports for several releases, vulnerability decisions, CRA evidence-gap review using the requirement map, Article 14 workflow preparation. Pricing is discussed directly; no amounts are published.

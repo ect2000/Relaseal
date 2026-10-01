@@ -1,54 +1,45 @@
 # Relaseal
 
-**Evidence for every release.** A public product validation site for release evidence infrastructure: landing, interactive Release Passport demo and founding pilot capture.
+**Evidence for every release.** Relaseal turns repositories, CI runs, artifacts, SBOMs, vulnerability decisions and approvals into a verifiable Release Passport for every version a manufacturer ships, and maps that evidence onto the EU Cyber Resilience Act.
 
-## Start
+## What's in this repository
+
+| Area | Path |
+| --- | --- |
+| Public site (landing, CRA explainer, fictional demo, pilot form) | `src/app/(page)`, `src/components` |
+| Product workspace (`/app`) | `src/app/app/**` |
+| Domain logic (pure, tested) | `src/server/domain`, `src/server/compliance` |
+| Providers (GitHub, OSV, SBOM parsers) | `src/server/providers` |
+| Services (evidence graph, compliance, incidents, API, events) | `src/server/services` |
+| Database schema (SQL is the source of truth) | `db/migrations` |
+| Public API v1 | `src/app/api/v1` |
+
+## Quick start
 
 ```sh
 npm ci
+npm run db:local -- init        # local PostgreSQL on :54329 (needs PostgreSQL binaries on PATH)
+cp .env.example .env.local      # set DATABASE_URL=postgres://relaseal@localhost:54329/relaseal and ALLOW_SIGNUP=true
 npm run dev
 ```
 
-Open http://localhost:3000. Node 24 LTS recommended. Configuration is documented in `.env.example`; never commit secrets.
-
-## Stack and architecture
-
-Next.js App Router, React, TypeScript, Tailwind CSS 4, a small custom design system, Lucide icons, Zod and Vercel Analytics. One application, no microservices. Fictional data is centralized in `src/lib/demo-data.ts`. Leads use a server-only repository with Supabase and local development adapters.
-
-## Lead capture
-
-Development writes test leads to ignored `.data/leads.jsonl`. Production requires the included Supabase migration, project URL and server service-role credential. Without them the app explicitly disables collection, rather than pretending to save. Public database roles cannot read or mutate leads. Confirm operator identity/privacy contact and retention practices before enabling collection.
+Sign up at `/signup`, create a product, connect a public GitHub repository (for example `aquasecurity/trivy`) and open a release.
 
 ## Tests
 
 ```sh
-npm run lint
-npm run typecheck
-npm test
-npm run build
-npm run test:e2e
+npm run lint && npm run typecheck && npm test
+TEST_DATABASE_URL=postgres://relaseal@localhost:54329/relaseal_test npm run test:integration
+npm run build && E2E_DATABASE_URL=postgres://relaseal@localhost:54329/relaseal_e2e npm run test:e2e
 ```
-
-Playwright tests use a separate local production server and fictional test submissions. See test configuration for port and adapter overrides. Never enable the development adapter in a hosted environment.
-
-## Deploy
-
-Use Vercel project `relaseal`; see [deployment guide](docs/DEPLOYMENT.md). `NEXT_PUBLIC_SITE_URL` defines canonical URLs. Enable Vercel Web Analytics in project settings. Optional PostHog requires explicit consent and stays inactive by default.
-
-## What is real / demo
-
-Navigation, interactive views, JSON export, validation, storage adapters and analytics instrumentation are implemented. All Northstar data and release-security results are fictional. Integrations, scanning, SBOM generation, compliance assessments and ENISA submissions do not run. No legal certification is offered.
 
 ## Documentation
 
-- [Architecture](docs/ARCHITECTURE.md)
-- [Product and scope](docs/PRODUCT.md)
-- [Official CRA sources and claim register](docs/CRA-SOURCES.md)
-- [Business validation: paid pilots](docs/VALIDATION.md)
-- [Deployment and environment](docs/DEPLOYMENT.md)
-- [Verification evidence](docs/VERIFICATION.md)
-- [Implementation change log](changes/2026-09-28-initial-public-version.md)
+- [Current-state audit (before this work)](docs/CURRENT-STATE-AUDIT.md)
+- [Product](docs/PRODUCT.md) · [Roadmap](docs/ROADMAP.md)
+- [Architecture](docs/ARCHITECTURE.md) · [Evidence model](docs/EVIDENCE-MODEL.md) · [Providers](docs/PROVIDERS.md)
+- [Phase 1 — Release Passport](docs/PHASE-1.md) · [Phase 2 — CRA Control Center](docs/PHASE-2.md) · [Phase 3 — Compliance Cloud foundations](docs/PHASE-3.md)
+- [Security](docs/SECURITY.md) · [Deployment](docs/DEPLOYMENT.md)
+- [CRA sources and claim register](docs/CRA-SOURCES.md) · [Competitor analysis](docs/COMPETITOR-ANALYSIS.md)
 
-## Next
-
-Find manufacturers, understand their release-evidence workflow, and agree a paid pilot. Integrations should follow a validated customer workflow, not precede one. Regulatory copy must remain sourced to current Commission, EUR-Lex and ENISA material.
+Relaseal provides technical evidence and workflow support. It is not legal advice, not a notified body, and does not certify compliance.

@@ -83,6 +83,9 @@ export function Header() {
           </Link>
         </nav>
         <div className="nav-actions">
+          <Link href="/login" className="text-link">
+            Sign in
+          </Link>
           <CTA />
           <button
             className="icon-button mobile-menu"

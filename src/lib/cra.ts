@@ -46,11 +46,11 @@ export const faqs = [
   ],
   [
     "What is a Release Passport?",
-    "Our proposed technical evidence record for one software version: its commit, build, artifact, dependencies, security findings and engineering decisions. Explore a fictional example in the demo. It is not an official regulatory document or certification.",
+    'Relaseal’s technical evidence record for one software version: tag and commit, CI runs, artifact digests, SBOM, vulnerability findings with recorded decisions, risk review and approval — bound together by a verifiable digest. It is not an official regulatory document or certification. Explore a fictional example in the demo.',
   ],
   [
     "Does Relaseal replace vulnerability scanners?",
-    "No. Relaseal is designed to associate signals from your existing engineering and security tools with exact releases. Integrations are planned; the current demo uses sample data.",
+    'No. Relaseal correlates the components in your SBOMs with public advisories from OSV.dev and records who decided what about each finding. It works alongside the scanners and SBOM generators you already use.',
   ],
   [
     "Does Relaseal certify CRA compliance?",
@@ -58,14 +58,14 @@ export const faqs = [
   ],
   [
     "Does Relaseal submit reports to ENISA?",
-    "No. The reporting package is a demo workflow. No reports are sent and no ENISA integration is implemented. Manufacturers use the official Single Reporting Platform.",
+    'No. Relaseal tracks Article 14 deadlines and prepares draft reports from your evidence for human approval. Reports are submitted by you through ENISA’s Single Reporting Platform; ENISA offers no submission API at initial release.',
   ],
   [
     "Will Relaseal integrate with GitHub?",
-    "GitHub and CI/CD integrations are planned. The founding pilot will help us prioritize the workflows that matter to engineering teams.",
+    'Yes. Public repositories can be connected without credentials; private repositories use a read-only GitHub App. Relaseal captures releases, commits, CI runs, checks, artifact digests and SBOM assets.',
   ],
   [
     "Will GitLab be supported?",
-    "GitLab is part of the planned integration roadmap. Tell us about your workflow when requesting pilot access.",
+    'A native GitLab connector is planned. Today, GitLab CI (or any other CI) can register releases and upload SBOMs through the Relaseal API.',
   ],
 ];
