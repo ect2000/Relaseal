@@ -1,10 +1,10 @@
 "use server";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { unstable_rethrow } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/server/auth/guard";
 import { systemDb } from "@/server/db/client";
-import { users } from "@/server/db/schema";
+import { memberships, organizations, users } from "@/server/db/schema";
 import { hashPassword, passwordProblem, verifyPassword } from "@/server/auth/password";
 import { destroyOtherSessions, withinRateLimit } from "@/server/auth/session";
 import { confirmMfaEnrollment, disableMfa, startMfaEnrollment } from "@/server/auth/mfa";
@@ -68,5 +68,19 @@ export async function disableMfaAction(_: AccountState, data: FormData): Promise
     await disableMfa(user.id, String(data.get("code") ?? ""));
     revalidatePath("/app/account");
     return { ok: true, message: "Two-factor authentication is off." };
+  });
+}
+
+export async function notifyPreferenceAction(orgSlug: string, value: boolean, _: AccountState, _d: FormData): Promise<AccountState> {
+  return guarded(async () => {
+    const user = await requireUser();
+    const [org] = await systemDb().select({ id: organizations.id }).from(organizations).where(eq(organizations.slug, orgSlug));
+    if (!org) return { ok: false, message: "Organization not found." };
+    await systemDb()
+      .update(memberships)
+      .set({ notifyEmail: value })
+      .where(and(eq(memberships.organizationId, org.id), eq(memberships.userId, user.id)));
+    revalidatePath("/app/account");
+    return { ok: true, message: value ? "Email notifications on." : "Email notifications off." };
   });
 }

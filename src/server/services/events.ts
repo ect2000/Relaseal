@@ -6,7 +6,8 @@ import { request } from "node:https";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { withOrg, type Tx } from "../db/client";
 import { outboundEvents, webhookDeliveriesOut, webhookEndpoints } from "../db/schema";
-import { appSecret } from "../env";
+import { appSecret, env } from "../env";
+import { NOTIFY_EVENTS } from "../notify/events";
 import { open, seal } from "../crypto";
 import { enqueue } from "../jobs/queue";
 import { ProviderError } from "../providers/types";
@@ -18,9 +19,12 @@ export const EVENT_TYPES = [
   "vulnerability.detected",
   "vulnerability.decision_recorded",
   "incident.created",
+  "incident.deadline_approaching",
   "support_period.expiring",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
+
+const emailConfigured = () => !!(env().RESEND_API_KEY && env().EMAIL_FROM);
 
 /** Records an event and queues a delivery per subscribed endpoint, in the caller's transaction. */
 export async function emitEvent(tx: Tx, orgId: string, type: EventType, payload: Record<string, unknown>, dedupeKey?: string) {
@@ -30,6 +34,7 @@ export async function emitEvent(tx: Tx, orgId: string, type: EventType, payload:
     .onConflictDoNothing()
     .returning({ id: outboundEvents.id });
   if (!ev) return;
+  if (NOTIFY_EVENTS.has(type) && emailConfigured()) await enqueue(tx, orgId, "notify.email", { eventId: ev.id }, { dedupeKey: `mail:${ev.id}` });
   const endpoints = await tx
     .select({ id: webhookEndpoints.id })
     .from(webhookEndpoints)

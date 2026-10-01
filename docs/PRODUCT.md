@@ -4,7 +4,8 @@
 
 ## What is real (works against real data)
 
-- Accounts, organizations, roles (Owner, Admin, Security, Engineer, Viewer), invitations.
+- Accounts with optional TOTP two-factor authentication and an organization 2FA policy; organizations, roles (Owner, Admin, Security, Engineer, Viewer), invitations.
+- Email notifications (when configured) for critical/high findings, incidents, Article 14 deadline reminders and support expiry; per-organization opt-out.
 - Products, repositories (GitHub public repos without credentials; private via GitHub App once configured), releases (discovered, by tag, manual, or via API).
 - Evidence capture per release: commit/tag, GitHub release metadata, Actions runs, check runs (security/test classified), release assets with SHA-256 digests (GitHub-reported or computed), SBOM assets.
 - SBOM import (CycloneDX/SPDX JSON) with component explorer and licence breakdown; OSV.dev correlation; daily rescans.
@@ -21,7 +22,7 @@ Verified end to end on `aquasecurity/trivy` (5 releases: CI runs, checks, 47 ass
 
 ## Planned (not available)
 
-Native GitLab/Bitbucket/Azure DevOps connectors, notifications, MFA/SSO, additional frameworks, AI-drafted documentation. See `ROADMAP.md`.
+Native GitLab/Bitbucket/Azure DevOps connectors, SSO, additional frameworks, AI-drafted documentation. See `ROADMAP.md`.
 
 ## Language rules
 

@@ -50,7 +50,7 @@ export function assertCan(ctx: OrgContext, permission: Permission) {
 
 export async function userOrganizations(userId: string) {
   return systemDb()
-    .select({ slug: organizations.slug, name: organizations.name, role: memberships.role })
+    .select({ slug: organizations.slug, name: organizations.name, role: memberships.role, notifyEmail: memberships.notifyEmail })
     .from(memberships)
     .innerJoin(organizations, eq(organizations.id, memberships.organizationId))
     .where(eq(memberships.userId, userId))

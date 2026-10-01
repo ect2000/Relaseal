@@ -11,7 +11,8 @@ export type JobKind =
   | "release.collect"
   | "release.scan"
   | "sbom.import_asset"
-  | "webhook.deliver";
+  | "webhook.deliver"
+  | "notify.email";
 
 /** Upper bound of pending jobs per organization (protects the shared queue). */
 export const MAX_PENDING_JOBS_PER_ORG = 300;

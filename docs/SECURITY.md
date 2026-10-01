@@ -16,7 +16,7 @@ Relaseal stores evidence that customers may rely on in front of auditors and mar
 
 ## Controls in place
 
-- **AuthN:** email + password (scrypt N=2^15, r=8, p=1), 30-day DB sessions; the cookie holds a random 256-bit token and only its SHA-256 is stored. `__Host-` cookie in production, `HttpOnly`, `Secure`, `SameSite=Lax`.
+- **AuthN:** email + password (scrypt N=2^15, r=8, p=1) with optional TOTP second factor (RFC 6238, replay-protected, encrypted secret, single-use hashed recovery codes) and an organization policy to require it; 30-day DB sessions (other sessions revoked on password change or MFA enrolment); the cookie holds a random 256-bit token and only its SHA-256 is stored. `__Host-` cookie in production, `HttpOnly`, `Secure`, `SameSite=Lax`.
 - **AuthZ:** roles OWNER, ADMIN, SECURITY, ENGINEER, VIEWER (`src/server/domain/roles.ts`). Asserting "not affected", accepting risk, recording risk reviews, approving releases and changing the evidence policy require Security/Admin/Owner. Connecting repositories through the GitHub App requires Admin/Owner.
 - **CSRF:** server actions are protected by Next.js Origin/Host checks. The only side-effecting GET (export) rejects `Sec-Fetch-Site: cross-site|same-site` and is deduplicated.
 - **Redirects:** post-login `next` accepts only `/app…` paths; other redirects are fixed or built from server data.
@@ -73,7 +73,7 @@ Hardening also applied: AI drafting limited to roles with write access, records 
 - `relaseal_app` can write the shared OSV `vulnerabilities` catalogue (needed during scans). Only scan code writes it, from provider data; move to a system path if tenant-controlled code paths ever touch it.
 - No separation-of-duties rule (one Security user may review risk and approve). Product setting planned.
 - Exports include the exporter's name and email and internal user ids; disclosed in the UI notice.
-- No MFA or SSO yet (planned before larger customers; GitHub sign-in planned).
+- No SSO yet (GitHub sign-in planned).
 - No external penetration test has been performed.
 
 ## Reporting vulnerabilities in Relaseal

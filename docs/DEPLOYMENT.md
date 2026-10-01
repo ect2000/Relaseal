@@ -26,7 +26,7 @@ npm run build && E2E_DATABASE_URL=postgres://relaseal@localhost:54329/relaseal_e
 1. **Database.** Create a Supabase project (EU region for EU customers). Run migrations with the *direct* connection string as the `postgres` role:
    `DATABASE_URL=<direct url> npm run db:migrate`. The migration creates schema `relaseal`, role `relaseal_app`, RLS policies, triggers, and revokes `anon`/`authenticated`.
 2. **Runtime connection.** Set `DATABASE_URL` in Vercel to the *pooled* transaction-mode URL (port 6543). `prepare: false` is already configured.
-3. **Secrets.** `APP_SECRET` (32+ random chars), `CRON_SECRET` (Vercel sends it as `Authorization: Bearer`), `ALLOW_SIGNUP=false` for invitation-only pilots.
+3. **Secrets.** `APP_SECRET` (32+ random chars; also encrypts TOTP and webhook secrets — rotating it requires re-enrolment), `CRON_SECRET` (Vercel sends it as `Authorization: Bearer`), `ALLOW_SIGNUP=false` for invitation-only pilots.
 4. **GitHub App** (optional but needed for private repos): create an App with the permissions and URLs in `PROVIDERS.md`, then set `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_WEBHOOK_SECRET`.
 5. **Cron.** `vercel.json` schedules `/api/cron/jobs` daily (Hobby limit). On Pro, change to `*/5 * * * *` for faster retries; normal processing already happens immediately via `after()`.
 6. Deploy, sign up the operator account, create the organization, then set `ALLOW_SIGNUP=false` if desired.
@@ -47,7 +47,8 @@ See `.env.example` — every variable is documented there. Missing optional inte
 | GitHub App variables | Only public repositories; Settings shows "not configured" |
 | `GITHUB_PUBLIC_TOKEN` | Public mode limited to 60 GitHub API requests/hour per server IP |
 | `CRON_SECRET` | `/api/cron/jobs` returns 401; jobs still run via `after()` |
-| `AI_PROVIDER` | Assistant features hidden |
+| `AI_PROVIDER` | Assistant answers deterministically; AI drafts hidden |
+| `RESEND_API_KEY` / `EMAIL_FROM` | No email notifications (webhooks still work) |
 
 ## Operations
 

@@ -5,7 +5,7 @@ import { env } from "@/server/env";
 import { systemDb } from "@/server/db/client";
 import { drainJobs } from "@/server/jobs/runner";
 import { scheduleRescans } from "@/server/services/github-app";
-import { scheduleSupportExpiryEvents } from "@/server/services/lifecycle";
+import { scheduleDeadlineReminders, scheduleSupportExpiryEvents } from "@/server/services/lifecycle";
 
 export const maxDuration = 60;
 
@@ -21,6 +21,7 @@ export async function GET(req: NextRequest) {
   await systemDb().execute(sql`delete from relaseal.jobs where status = 'succeeded' and finished_at < now() - interval '30 days'`);
   const rescans = await scheduleRescans();
   await scheduleSupportExpiryEvents();
+  await scheduleDeadlineReminders();
   const processed = await drainJobs(50_000);
   return NextResponse.json({ ok: true, rescans, processed });
 }

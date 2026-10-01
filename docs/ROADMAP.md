@@ -9,8 +9,8 @@ Business priority: **a paying founding pilot**. Items are ordered by what unbloc
 | 1 | Provision production Postgres (Supabase EU), set `DATABASE_URL`, `APP_SECRET`, `CRON_SECRET`, run migrations, deploy | Product exists only locally until then |
 | 2 | Register the GitHub App (permissions in `PROVIDERS.md`) and set its six variables | Private repositories and automatic capture on every release |
 | 3 | Onboard pilot #1 manually (`PHASE-1.md` → founding-pilot path); keep sign-up invitation-only | Validate the passport with a real release |
-| 4 | Email notifications for Article 14 deadlines and new critical findings (via the event outbox) | Pilots will not watch a dashboard |
-| 5 | MFA (TOTP) and GitHub sign-in | Expected by security-minded buyers |
+| 4 | Configure email (`RESEND_API_KEY`, `EMAIL_FROM`) — notifications for critical findings, new incidents, Article 14 deadline reminders and support expiry are implemented | Pilots will not watch a dashboard |
+| 5 | GitHub sign-in (TOTP MFA and org MFA policy are implemented) | Lower friction for engineering teams |
 
 ## Next
 

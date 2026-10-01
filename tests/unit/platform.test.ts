@@ -49,3 +49,15 @@ test("TOTP matches RFC 6238 test vectors and rejects replays", async () => {
   assert.equal(new Set(codes).size, 10);
   assert.equal(hashRecoveryCode(codes[0].toUpperCase()), hashes[0]);
 });
+
+test("notification rendering only emails what needs attention", async () => {
+  const { render } = await import("../../src/server/notify/render");
+  const low = render("vulnerability.detected", { version: "v1", findings: [{ vulnerability: "GHSA-1", component: "npm:x", version: "1", severity: "LOW" }] }, "Org", "https://x/app/org");
+  assert.equal(low, null);
+  const high = render("vulnerability.detected", { version: "v1", findings: [{ vulnerability: "GHSA-2", component: "npm:y", version: "2", severity: "CRITICAL" }] }, "Org", "https://x/app/org");
+  assert.match(high!.subject, /1 critical\/high finding/);
+  assert.match(high!.text, /CRITICAL GHSA-2 in npm:y@2/);
+  const inc = render("incident.created", { reference: "INC-2026-001", title: "T", kind: "severe_incident", awareAt: "2026-10-01T00:00:00Z", incidentId: "abc" }, "Org", "https://x/app/org");
+  assert.match(inc!.text, /https:\/\/x\/app\/org\/incidents\/abc/);
+  assert.equal(render("release.created", {}, "Org", "b"), null);
+});
