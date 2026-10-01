@@ -70,6 +70,24 @@ test("signup → org → product → release → SBOM → passport → export", 
   await expect(page.getByText(/Chain verified/)).toBeVisible();
   await expect(page.getByRole("cell", { name: "sbom.imported" })).toBeVisible();
 
+  // Public API: create a token in settings, register a release and read it back.
+  const org = new URL(page.url()).pathname.split("/")[2];
+  await page.goto(`/app/${org}/settings/developers`);
+  await page.getByLabel("Name").fill("e2e pipeline");
+  await page.getByRole("button", { name: "Create token" }).click();
+  const token = (await page.locator("code", { hasText: /^rsl_/ }).textContent())!.trim();
+  expect(token).toMatch(/^rsl_[0-9a-f]{8}_/);
+  const headers = { Authorization: `Bearer ${token}` };
+  expect((await page.request.get("/api/v1/products", { headers: { Authorization: "Bearer rsl_00000000_invalidinvalidinvalidinvalidinv" } })).status()).toBe(401);
+  const created = await page.request.post("/api/v1/products/northstar-agent/releases", { headers, data: { version: "v3.8.13", commitSha: "a".repeat(40) } });
+  expect(created.status()).toBe(200);
+  const { id } = await created.json();
+  const passport = await (await page.request.get(`/api/v1/releases/${id}`, { headers })).json();
+  expect(passport.release.version).toBe("v3.8.13");
+  expect(passport.digest).toMatch(/^sha256:/);
+  const list = await (await page.request.get("/api/v1/products/northstar-agent/releases", { headers })).json();
+  expect(list.total).toBe(2);
+
   // Unauthenticated access is redirected; foreign org slugs are not found.
   const anon = await page.context().browser()!.newContext();
   const anonPage = await anon.newPage();

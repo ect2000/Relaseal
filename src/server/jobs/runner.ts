@@ -7,6 +7,7 @@ import { ServiceError, systemActor } from "../services/core";
 import { providerFor } from "../services/source";
 import { collectRelease, syncRepository } from "../services/sync";
 import { scanRelease } from "../services/scan";
+import { deliverWebhook } from "../services/events";
 import { claimJobs, completeJob, failJob, type ClaimedJob } from "./queue";
 
 async function handle(job: ClaimedJob) {
@@ -19,6 +20,8 @@ async function handle(job: ClaimedJob) {
       return collectRelease(actor, p.releaseId, providerFor);
     case "release.scan":
       return scanRelease(actor, p.releaseId, new OsvProvider());
+    case "webhook.deliver":
+      return deliverWebhook(job.organization_id, p.deliveryId);
     default:
       throw new ServiceError(`Unknown job kind ${job.kind}`);
   }

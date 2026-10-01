@@ -8,6 +8,7 @@ import { installationState } from "../providers/github/app";
 import { enqueue } from "../jobs/queue";
 import { audit, systemActor, type Actor } from "./core";
 import { log } from "../log";
+import { emitEvent } from "./events";
 
 /** Install-flow state: binds the GitHub redirect to one org + user for 15 minutes. */
 export function signState(payload: { org: string; user: string }): string {
@@ -115,7 +116,10 @@ export async function handleGithubWebhook(event: string, deliveryId: string, pay
         const [row] = inserted.length
           ? inserted
           : await tx.select({ id: releases.id }).from(releases).where(and(eq(releases.productId, t.productId), eq(releases.version, String(rel.tag_name))));
-        if (inserted.length) await audit(tx, actor, "release.discovered", "release", row.id, { version: rel.tag_name, via: "webhook" });
+        if (inserted.length) {
+          await audit(tx, actor, "release.discovered", "release", row.id, { version: rel.tag_name, via: "webhook" });
+          await emitEvent(tx, t.org, "release.created", { releaseId: row.id, productId: t.productId, version: String(rel.tag_name), source: "webhook" });
+        }
         await enqueue(tx, t.org, "release.collect", { releaseId: row.id }, { dedupeKey: `collect:${row.id}`, delaySeconds: 30 });
       });
     }

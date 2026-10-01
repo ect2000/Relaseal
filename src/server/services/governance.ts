@@ -18,6 +18,7 @@ import { can } from "../domain/roles";
 import { normalizeDecision, DecisionError, safeHttpUrl, type DecisionInput } from "../domain/vex";
 import { audit, captureEvidence, ServiceError, type Actor } from "./core";
 import { loadPassport } from "./passport";
+import { emitEvent } from "./events";
 
 export async function recordDecision(tx: Tx, actor: Actor, occurrenceId: string, input: DecisionInput) {
   if (!actor.role || !actor.userId) throw new ServiceError("Decisions require a signed-in user.", "forbidden");
@@ -85,6 +86,7 @@ export async function recordDecision(tx: Tx, actor: Actor, occurrenceId: string,
       { entityType: "vulnerability_decision", entityId: row.id },
     ],
   });
+  await emitEvent(tx, actor.orgId, "vulnerability.decision_recorded", { releaseId: occ.releaseId, productId: occ.productId, vulnerability: occ.vulnerabilityId, component: occ.componentIdentity, version: occ.componentVersion, status: d.status, vexStatus: d.vexStatus, justification: d.justification });
   await audit(tx, actor, "vex.updated", "vulnerability_occurrence", occurrenceId, {
     vulnerability: occ.vulnerabilityId,
     from: occ.status,
@@ -172,6 +174,8 @@ export async function approveRelease(
       createdBy: actor.userId,
     });
   await audit(tx, actor, input.decision === "approved" ? "approval.given" : "approval.revoked", "release", releaseId, { digest: passport.digest, approvalId: row.id });
+  if (input.decision === "approved")
+    await emitEvent(tx, actor.orgId, "release.approved", { releaseId, productId: passport.product.id, version: passport.release.version, digest: passport.digest, completeness: passport.completeness.percent, role: actor.role });
   return row;
 }
 

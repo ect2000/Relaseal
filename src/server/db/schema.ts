@@ -403,7 +403,7 @@ export const passportRecords = rs.table("passport_records", {
 export const auditEvents = rs.table("audit_events", {
   id: bigint("id", { mode: "number" }).primaryKey(),
   organizationId: orgId(),
-  actorType: text("actor_type").$type<"user" | "system" | "provider">().notNull(),
+  actorType: text("actor_type").$type<"user" | "system" | "provider" | "api">().notNull(),
   actorId: text("actor_id"),
   action: text("action").notNull(),
   entityType: text("entity_type").notNull(),
@@ -459,3 +459,4 @@ export const webhookDeliveries = rs.table("webhook_deliveries", {
 });
 
 export * from "./schema-phase2";
+export * from "./schema-phase3";

@@ -10,7 +10,9 @@ export interface Actor {
   orgId: string;
   userId: string | null;
   role: Role | null;
-  kind: "user" | "system" | "provider";
+  kind: "user" | "system" | "provider" | "api";
+  /** API token prefix when kind = "api" (recorded as the audit actor). */
+  apiToken?: string;
 }
 
 export const systemActor = (orgId: string): Actor => ({ orgId, userId: null, role: null, kind: "system" });
@@ -35,7 +37,7 @@ export async function audit(
   await tx.insert(auditEvents).values({
     organizationId: actor.orgId,
     actorType: actor.kind,
-    actorId: actor.userId,
+    actorId: actor.userId ?? (actor.apiToken ? `token:${actor.apiToken}` : null),
     action,
     entityType,
     entityId,

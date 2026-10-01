@@ -15,6 +15,7 @@ import {
 } from "../db/schema";
 import type { VulnerabilityProvider } from "../providers/types";
 import { audit, captureEvidence, ServiceError, type Actor } from "./core";
+import { emitEvent } from "./events";
 
 export async function scanRelease(actor: Actor, releaseId: string, provider: VulnerabilityProvider) {
   const prep = await withOrg(actor.orgId, async (tx) => {
@@ -65,6 +66,7 @@ export async function scanRelease(actor: Actor, releaseId: string, provider: Vul
   return withOrg(actor.orgId, async (tx) => {
     const findings: { vuln: string; identity: string; version: string; severity: string }[] = [];
     let introduced = 0;
+    const newFindings: { vulnerability: string; component: string; version: string; severity: string }[] = [];
     for (let i = 0; i < queryable.length; i++) {
       const c = queryable[i];
       for (const v of results[i] ?? []) {
@@ -105,6 +107,7 @@ export async function scanRelease(actor: Actor, releaseId: string, provider: Vul
           .returning({ id: vulnerabilityOccurrences.id, firstScanId: vulnerabilityOccurrences.firstScanId });
         if (inserted[0]?.firstScanId === scan.id) {
           introduced++;
+          newFindings.push({ vulnerability: v.id, component: c.identity, version: c.version, severity: v.severity });
           await audit(tx, actor, "vulnerability.detected", "vulnerability_occurrence", inserted[0].id, {
             vulnerability: v.id,
             component: c.identity,
@@ -140,6 +143,8 @@ export async function scanRelease(actor: Actor, releaseId: string, provider: Vul
       links: [{ entityType: "vulnerability_scan", entityId: scan.id }],
     });
     await audit(tx, actor, "vulnerability.scan_completed", "vulnerability_scan", scan.id, { releaseId, findings: findings.length, introduced });
+    if (newFindings.length)
+      await emitEvent(tx, actor.orgId, "vulnerability.detected", { releaseId, productId: rel.productId, version: rel.version, findings: newFindings.slice(0, 200), reviewRequired: true });
     return { scanned: true as const, findings: findings.length, introduced };
   });
 }

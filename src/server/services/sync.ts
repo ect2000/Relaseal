@@ -21,6 +21,7 @@ import { audit, captureEvidence, ServiceError, type Actor } from "./core";
 import { importSbom, pickSbomAsset } from "./sbom";
 import type { ConnectionLike } from "./source";
 import { log } from "../log";
+import { emitEvent } from "./events";
 
 export type ProviderFactory = (conn: ConnectionLike) => SourceProvider;
 
@@ -157,6 +158,7 @@ export async function syncRepository(actor: Actor, repositoryId: string, factory
       if (inserted.length) {
         discovered++;
         await audit(tx, actor, "release.discovered", "release", inserted[0].id, { version: r.tagName, repository: repo.fullName });
+        await emitEvent(tx, actor.orgId, "release.created", { releaseId: inserted[0].id, productId: repo.productId, version: r.tagName, source: "repository", repository: repo.fullName });
         await enqueue(tx, actor.orgId, "release.collect", { releaseId: inserted[0].id }, { dedupeKey: `collect:${inserted[0].id}` });
       }
     }
@@ -196,6 +198,7 @@ export async function registerRelease(
       .returning();
     if (!row) throw new ServiceError(`Release ${version} already exists for this product.`, "conflict");
     await audit(tx, actor, "release.created", "release", row.id, { version, source: row.source });
+    await emitEvent(tx, actor.orgId, "release.created", { releaseId: row.id, productId: row.productId, version, source: row.source });
     if (row.repositoryId) await enqueue(tx, actor.orgId, "release.collect", { releaseId: row.id }, { dedupeKey: `collect:${row.id}` });
     else if (row.commitSha)
       await captureEvidence(tx, actor, {

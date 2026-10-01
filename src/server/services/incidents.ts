@@ -23,6 +23,7 @@ import { deadlines, STAGES, USER_NOTICE, type StageDef } from "../compliance/rep
 import { STATUS_LABEL } from "../domain/vex";
 import { audit, ServiceError, type Actor } from "./core";
 import { approvalsFor } from "./approvals";
+import { emitEvent } from "./events";
 
 const KINDS: IncidentKindDb[] = ["actively_exploited_vulnerability", "severe_incident", "vulnerability_case"];
 
@@ -67,6 +68,7 @@ export async function createIncident(
     }
   }
   await audit(tx, actor, "incident.created", "incident", row.id, { reference, kind, vulnerabilityId });
+  await emitEvent(tx, actor.orgId, "incident.created", { incidentId: row.id, reference, kind, title, vulnerabilityId, awareAt: awareAt.toISOString() });
   return row;
 }
 
