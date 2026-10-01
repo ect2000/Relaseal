@@ -1,0 +1,138 @@
+// Provider contracts. The core domain only ever sees these normalized shapes; no
+// GitHub/GitLab/Bitbucket object crosses this boundary. Each implementation must pass
+// tests/unit/provider-contract.test.ts.
+
+export type ProviderId = "github";
+
+export interface RepoRef {
+  owner: string;
+  name: string;
+}
+
+export interface NormalizedRepository {
+  provider: ProviderId;
+  externalId: string;
+  owner: string;
+  name: string;
+  fullName: string;
+  defaultBranch: string | null;
+  htmlUrl: string;
+  isPrivate: boolean;
+}
+
+export interface NormalizedAsset {
+  externalId: string;
+  name: string;
+  contentType: string | null;
+  sizeBytes: number;
+  downloadUrl: string;
+  /** Digest reported by the provider, lowercase hex, when available. */
+  sha256: string | null;
+}
+
+export interface NormalizedRelease {
+  provider: ProviderId;
+  externalId: string;
+  tagName: string;
+  name: string | null;
+  publishedAt: Date | null;
+  isPrerelease: boolean;
+  isDraft: boolean;
+  htmlUrl: string | null;
+  notes: string;
+  assets: NormalizedAsset[];
+}
+
+export interface NormalizedCommit {
+  sha: string;
+  message: string;
+  authorName: string | null;
+  authoredAt: Date | null;
+  htmlUrl: string | null;
+}
+
+export interface NormalizedBuild {
+  externalId: string;
+  name: string;
+  runNumber: number | null;
+  event: string | null;
+  status: string;
+  conclusion: string | null;
+  headSha: string;
+  htmlUrl: string | null;
+  startedAt: Date | null;
+  completedAt: Date | null;
+}
+
+export interface NormalizedCheck {
+  externalId: string;
+  name: string;
+  appName: string | null;
+  status: string;
+  conclusion: string | null;
+  htmlUrl: string | null;
+  completedAt: Date | null;
+}
+
+export interface Comparison {
+  totalCommits: number;
+  commits: NormalizedCommit[];
+  htmlUrl: string | null;
+}
+
+export interface RepositoryProvider {
+  readonly id: ProviderId;
+  getRepository(ref: RepoRef): Promise<NormalizedRepository>;
+  listReleases(ref: RepoRef, limit: number): Promise<NormalizedRelease[]>;
+  getReleaseByTag(ref: RepoRef, tag: string): Promise<NormalizedRelease | null>;
+  /** Resolves a tag or other ref to the full commit it points at. */
+  getCommit(ref: RepoRef, gitRef: string): Promise<NormalizedCommit | null>;
+  compare(ref: RepoRef, base: string, head: string): Promise<Comparison>;
+}
+
+export interface CIProvider {
+  listRunsForCommit(ref: RepoRef, sha: string): Promise<NormalizedBuild[]>;
+  listChecksForCommit(ref: RepoRef, sha: string): Promise<NormalizedCheck[]>;
+}
+
+export interface ArtifactProvider {
+  /** Downloads a release asset, refusing anything larger than maxBytes. */
+  downloadAsset(ref: RepoRef, asset: NormalizedAsset, maxBytes: number): Promise<Uint8Array>;
+}
+
+export interface SourceProvider extends RepositoryProvider, CIProvider, ArtifactProvider {}
+
+export interface VulnerabilityQuery {
+  purl: string | null;
+  ecosystem: string | null;
+  name: string;
+  version: string;
+}
+
+export interface VulnerabilityRecord {
+  id: string;
+  aliases: string[];
+  summary: string | null;
+  severity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | "UNKNOWN";
+  cvssVector: string | null;
+  publishedAt: Date | null;
+  modifiedAt: Date | null;
+  referenceUrls: string[];
+  fixedVersions: string[];
+}
+
+export interface VulnerabilityProvider {
+  readonly id: string;
+  /** Returns, for each query index, the matching vulnerability records. */
+  query(queries: VulnerabilityQuery[]): Promise<VulnerabilityRecord[][]>;
+}
+
+export class ProviderError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+    readonly retryable = false,
+  ) {
+    super(message);
+  }
+}

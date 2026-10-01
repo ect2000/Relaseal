@@ -1,0 +1,187 @@
+// GitHub implementation of the source-provider contracts. All requests go to the
+// fixed API origin; repository coordinates are validated before being placed in
+// paths, so user input can never redirect requests elsewhere (SSRF).
+import {
+  ProviderError,
+  type Comparison,
+  type NormalizedAsset,
+  type NormalizedBuild,
+  type NormalizedCheck,
+  type NormalizedCommit,
+  type NormalizedRelease,
+  type NormalizedRepository,
+  type RepoRef,
+  type SourceProvider,
+} from "../types";
+import {
+  normalizeCheck,
+  normalizeCommit,
+  normalizeRelease,
+  normalizeRepository,
+  normalizeRun,
+} from "./normalize";
+
+export const GITHUB_API = "https://api.github.com";
+const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+const REPO = /^[A-Za-z0-9._-]{1,100}$/;
+const ASSET_HOSTS = [/\.githubusercontent\.com$/, /^github\.com$/];
+
+export type Fetch = typeof fetch;
+export type TokenSource = () => Promise<string | null>;
+
+export function parseRepoInput(input: string): RepoRef | null {
+  const t = input.trim().replace(/\.git$/, "").replace(/\/+$/, "");
+  const m =
+    /^git@github\.com:([^/\s]+)\/([^/\s]+)$/i.exec(t) ??
+    /^(?:https?:\/\/(?:www\.)?github\.com\/)?([^/\s]+)\/([^/\s]+)$/i.exec(t);
+  if (!m) return null;
+  const [, owner, name] = m;
+  return OWNER.test(owner) && REPO.test(name) && name !== "." && name !== ".." ? { owner, name } : null;
+}
+
+function repoPath(ref: RepoRef) {
+  if (!OWNER.test(ref.owner) || !REPO.test(ref.name) || ref.name === "." || ref.name === "..")
+    throw new ProviderError("Invalid repository coordinates");
+  return `/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.name)}`;
+}
+
+const enc = (ref: string) => ref.split("/").map(encodeURIComponent).join("/");
+
+export class GitHubProvider implements SourceProvider {
+  readonly id = "github" as const;
+  constructor(
+    private token: TokenSource,
+    private fetchImpl: Fetch = fetch,
+  ) {}
+
+  private async request(path: string, init: RequestInit & { allow404?: boolean } = {}): Promise<Response> {
+    const token = await this.token();
+    const res = await this.fetchImpl(`${GITHUB_API}${path}`, {
+      ...init,
+      headers: {
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "Relaseal",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(init.headers ?? {}),
+      },
+      redirect: init.redirect ?? "follow",
+      signal: init.signal ?? AbortSignal.timeout(20000),
+      cache: "no-store",
+    });
+    if (res.status === 404 && init.allow404) return res;
+    if (res.status >= 400) {
+      const remaining = res.headers.get("x-ratelimit-remaining");
+      if ((res.status === 403 || res.status === 429) && remaining === "0")
+        throw new ProviderError("GitHub API rate limit reached; retry later or configure the GitHub App.", res.status, true);
+      if (res.status === 404) throw new ProviderError("Not found on GitHub (or not accessible with current credentials).", 404);
+      if (res.status === 401 || res.status === 403) throw new ProviderError("GitHub denied access to this resource.", res.status);
+      throw new ProviderError(`GitHub API error ${res.status}`, res.status, res.status >= 500);
+    }
+    return res;
+  }
+
+  private async json<T = Record<string, unknown>>(path: string): Promise<T> {
+    return (await (await this.request(path)).json()) as T;
+  }
+
+  async getRepository(ref: RepoRef): Promise<NormalizedRepository> {
+    return normalizeRepository(await this.json(repoPath(ref)));
+  }
+
+  async listReleases(ref: RepoRef, limit: number): Promise<NormalizedRelease[]> {
+    const out: NormalizedRelease[] = [];
+    for (let page = 1; out.length < limit && page <= 10; page++) {
+      const rows = await this.json<Record<string, unknown>[]>(`${repoPath(ref)}/releases?per_page=${Math.min(100, limit)}&page=${page}`);
+      out.push(...rows.map(normalizeRelease).filter((r) => !r.isDraft));
+      if (rows.length < Math.min(100, limit)) break;
+    }
+    return out.slice(0, limit);
+  }
+
+  async getReleaseByTag(ref: RepoRef, tag: string): Promise<NormalizedRelease | null> {
+    const res = await this.request(`${repoPath(ref)}/releases/tags/${enc(tag)}`, { allow404: true });
+    if (res.status === 404) return null;
+    return normalizeRelease(await res.json());
+  }
+
+  async getCommit(ref: RepoRef, gitRef: string): Promise<NormalizedCommit | null> {
+    const res = await this.request(`${repoPath(ref)}/commits/${enc(gitRef)}`, { allow404: true });
+    if (res.status === 404 || res.status === 422) return null;
+    return normalizeCommit(await res.json());
+  }
+
+  async compare(ref: RepoRef, base: string, head: string): Promise<Comparison> {
+    const body = await this.json<Record<string, unknown>>(
+      `${repoPath(ref)}/compare/${enc(base)}...${enc(head)}?per_page=250`,
+    );
+    const commits = Array.isArray(body.commits) ? body.commits.map((c) => normalizeCommit(c as Record<string, unknown>)) : [];
+    return {
+      totalCommits: typeof body.total_commits === "number" ? body.total_commits : commits.length,
+      commits,
+      htmlUrl: typeof body.html_url === "string" ? body.html_url : null,
+    };
+  }
+
+  async listRunsForCommit(ref: RepoRef, sha: string): Promise<NormalizedBuild[]> {
+    if (!/^[0-9a-f]{40}$/.test(sha)) return [];
+    const body = await this.json<{ workflow_runs?: Record<string, unknown>[] }>(
+      `${repoPath(ref)}/actions/runs?head_sha=${sha}&per_page=50`,
+    );
+    return (body.workflow_runs ?? []).map(normalizeRun);
+  }
+
+  async listChecksForCommit(ref: RepoRef, sha: string): Promise<NormalizedCheck[]> {
+    if (!/^[0-9a-f]{40}$/.test(sha)) return [];
+    const body = await this.json<{ check_runs?: Record<string, unknown>[] }>(
+      `${repoPath(ref)}/commits/${sha}/check-runs?per_page=100`,
+    );
+    return (body.check_runs ?? []).map(normalizeCheck);
+  }
+
+  async downloadAsset(ref: RepoRef, asset: NormalizedAsset, maxBytes: number): Promise<Uint8Array> {
+    if (asset.sizeBytes > maxBytes) throw new ProviderError(`Asset larger than ${maxBytes} bytes`);
+    if (!/^\d+$/.test(asset.externalId)) throw new ProviderError("Invalid asset id");
+    const res = await this.request(`${repoPath(ref)}/releases/assets/${asset.externalId}`, {
+      headers: { Accept: "application/octet-stream" },
+      redirect: "manual",
+    });
+    let body: Response = res;
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get("location");
+      const target = location ? new URL(location) : null;
+      if (!target || target.protocol !== "https:" || !ASSET_HOSTS.some((h) => h.test(target.hostname)))
+        throw new ProviderError("Unexpected asset download redirect");
+      // Signed URL: no credentials forwarded to the storage host.
+      body = await this.fetchImpl(target, { signal: AbortSignal.timeout(60000), cache: "no-store", redirect: "error" });
+      if (!body.ok) throw new ProviderError(`Asset download failed (${body.status})`, body.status, true);
+    }
+    return readCapped(body, maxBytes);
+  }
+}
+
+export async function readCapped(res: Response, maxBytes: number): Promise<Uint8Array> {
+  const declared = Number(res.headers.get("content-length") ?? "0");
+  if (declared > maxBytes) throw new ProviderError(`Download larger than ${maxBytes} bytes`);
+  if (!res.body) return new Uint8Array(await res.arrayBuffer()).slice(0, maxBytes);
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new ProviderError(`Download larger than ${maxBytes} bytes`);
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.byteLength;
+  }
+  return out;
+}
