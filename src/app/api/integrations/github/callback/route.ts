@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
   const e = env();
   const check = await userCanAccessInstallation({ clientId: e.GITHUB_APP_CLIENT_ID!, clientSecret: e.GITHUB_APP_CLIENT_SECRET! }, code, installationId);
   if (!check.ok) {
-    log.warn("github.install_rejected", { installationId, userId: user.id });
+    log.warn("github.install_rejected", { installationId, userId: user.id, reason: check.reason });
     return fail("installation_not_accessible");
   }
   try {

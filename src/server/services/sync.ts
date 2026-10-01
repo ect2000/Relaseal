@@ -129,7 +129,7 @@ export async function syncRepository(actor: Actor, repositoryId: string, factory
     list = await provider.listReleases({ owner: repo.owner, name: repo.name }, SYNC_RELEASE_LIMIT[conn.mode]);
   } catch (e) {
     await withOrg(actor.orgId, (tx) =>
-      tx.update(repositories).set({ syncError: e instanceof Error ? e.message.slice(0, 500) : "Sync failed" }).where(eq(repositories.id, repo.id)),
+      tx.update(repositories).set({ syncError: e instanceof ProviderError || e instanceof ServiceError ? e.message.slice(0, 500) : "Sync failed (logged)" }).where(eq(repositories.id, repo.id)),
     );
     throw e;
   }
@@ -248,7 +248,7 @@ export async function collectRelease(actor: Actor, releaseId: string, factory: P
   // Hash assets lacking a provider digest (bounded), and fetch SBOM assets.
   const computed = new Map<string, string>();
   const sbomFiles: { asset: NormalizedAsset; raw: string }[] = [];
-  let budget = 200 * 1024 * 1024;
+  let budget = 100 * 1024 * 1024;
   const sbomAsset = pickSbomAsset(providerRelease?.assets ?? [], SBOM_DOWNLOAD_LIMIT);
   for (const a of providerRelease?.assets ?? []) {
     try {

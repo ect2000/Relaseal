@@ -91,6 +91,7 @@ export async function loadPassport(tx: Tx, releaseId: string) {
     version: rel.version,
     tag: rel.tagName,
     commit: rel.commitSha,
+    policy: product.requiredEvidence,
     evidence: ev,
   });
   const digest = passportDigest(basis);

@@ -1,7 +1,10 @@
 "use server";
 import { createHash } from "node:crypto";
 import { redirect } from "next/navigation";
-import { withOrg } from "@/server/db/client";
+import { eq } from "drizzle-orm";
+import { withOrg, type Tx } from "@/server/db/client";
+import { releases, repositories, providerConnections } from "@/server/db/schema";
+import { can } from "@/server/domain/roles";
 import { run, text, uuid } from "../_lib/run";
 import { createProduct, updateRequiredEvidence } from "@/server/services/products";
 import { connectRepository, registerRelease } from "@/server/services/sync";
@@ -9,13 +12,19 @@ import { providerFor } from "@/server/services/source";
 import { importSbom } from "@/server/services/sbom";
 import { enqueue } from "@/server/jobs/queue";
 import { recordDecision, recordRiskReview, approveRelease, attachDocument } from "@/server/services/governance";
-import { addMember, changeMemberRole } from "@/server/services/orgs";
+import { changeMemberRole, inviteMember, revokeInvitation } from "@/server/services/orgs";
 import { ServiceError } from "@/server/services/core";
 import type { ActionState } from "@/components/app/forms";
 import type { Role } from "@/server/db/schema";
 import type { DecisionStatus } from "@/server/domain/vex";
 
 const SBOM_UPLOAD_MAX = 4 * 1024 * 1024;
+
+/** Confirms the row exists in the caller's organization (RLS) before acting on its id. */
+async function mustExist(tx: Tx, table: typeof releases | typeof repositories, id: string) {
+  const [row] = await tx.select({ id: table.id }).from(table).where(eq(table.id, id)).limit(1);
+  if (!row) throw new ServiceError("Not found.", "not_found");
+}
 
 export async function createProductAction(slug: string, _: ActionState, data: FormData): Promise<ActionState> {
   let target = "";
@@ -32,6 +41,12 @@ export async function createProductAction(slug: string, _: ActionState, data: Fo
 export async function connectRepositoryAction(slug: string, productId: string, _: ActionState, data: FormData) {
   return run(slug, "product.write", async (_ctx, actor) => {
     const connectionId = text(data, "connectionId", 64) || null;
+    if (connectionId) {
+      // Repositories reachable through the GitHub App may be private: admins decide which are tracked.
+      const [conn] = await withOrg(actor.orgId, (tx) => tx.select({ mode: providerConnections.mode }).from(providerConnections).where(eq(providerConnections.id, uuid(connectionId))));
+      if (conn?.mode === "github_app" && !can(actor.role!, "org.manage"))
+        throw new ServiceError("Only admins can connect repositories through the GitHub App.", "forbidden");
+    }
     const repo = await connectRepository(actor, uuid(productId), text(data, "repository", 300), connectionId ? uuid(connectionId) : null, providerFor);
     return `Connected ${repo.fullName}. Discovering releases…`;
   });
@@ -39,7 +54,10 @@ export async function connectRepositoryAction(slug: string, productId: string, _
 
 export async function syncRepositoryAction(slug: string, repositoryId: string, _: ActionState, _data: FormData) {
   return run(slug, "product.write", async (_ctx, actor) => {
-    await withOrg(actor.orgId, (tx) => enqueue(tx, actor.orgId, "repository.sync", { repositoryId: uuid(repositoryId) }, { dedupeKey: `sync:${repositoryId}` }));
+    await withOrg(actor.orgId, async (tx) => {
+      await mustExist(tx, repositories, uuid(repositoryId));
+      await enqueue(tx, actor.orgId, "repository.sync", { repositoryId }, { dedupeKey: `sync:${repositoryId}` });
+    });
     return "Sync queued. New releases appear within a minute.";
   });
 }
@@ -60,14 +78,20 @@ export async function addReleaseAction(slug: string, productId: string, _: Actio
 
 export async function recollectAction(slug: string, releaseId: string, _: ActionState, _data: FormData) {
   return run(slug, "product.write", async (_ctx, actor) => {
-    await withOrg(actor.orgId, (tx) => enqueue(tx, actor.orgId, "release.collect", { releaseId: uuid(releaseId) }, { dedupeKey: `collect:${releaseId}` }));
+    await withOrg(actor.orgId, async (tx) => {
+      await mustExist(tx, releases, uuid(releaseId));
+      await enqueue(tx, actor.orgId, "release.collect", { releaseId }, { dedupeKey: `collect:${releaseId}` });
+    });
     return "Evidence collection queued.";
   });
 }
 
 export async function rescanAction(slug: string, releaseId: string, _: ActionState, _data: FormData) {
   return run(slug, "product.write", async (_ctx, actor) => {
-    await withOrg(actor.orgId, (tx) => enqueue(tx, actor.orgId, "release.scan", { releaseId: uuid(releaseId) }, { dedupeKey: `scan:${releaseId}` }));
+    await withOrg(actor.orgId, async (tx) => {
+      await mustExist(tx, releases, uuid(releaseId));
+      await enqueue(tx, actor.orgId, "release.scan", { releaseId }, { dedupeKey: `scan:${releaseId}` });
+    });
     return "Vulnerability scan queued.";
   });
 }
@@ -142,16 +166,24 @@ export async function attachDocumentAction(slug: string, releaseId: string, _: A
 }
 
 export async function updatePolicyAction(slug: string, productId: string, _: ActionState, data: FormData) {
-  return run(slug, "product.write", async (_ctx, actor) => {
+  // Changing what evidence is required changes what an approval means.
+  return run(slug, "release.approve", async (_ctx, actor) => {
     await withOrg(actor.orgId, (tx) => updateRequiredEvidence(tx, actor, uuid(productId), data.getAll("required").map(String)));
     return "Evidence policy updated.";
   });
 }
 
-export async function addMemberAction(slug: string, _: ActionState, data: FormData) {
+export async function inviteMemberAction(slug: string, _: ActionState, data: FormData) {
   return run(slug, "org.manage", async (_ctx, actor) => {
-    await addMember(actor, text(data, "email", 254), text(data, "role", 16) as Role);
-    return "Member added.";
+    await inviteMember(actor, text(data, "email", 254), text(data, "role", 16) as Role);
+    return "Invitation created. It appears for that person after they sign in with this email.";
+  });
+}
+
+export async function revokeInvitationAction(slug: string, invitationId: string, _: ActionState, _data: FormData) {
+  return run(slug, "org.manage", async (_ctx, actor) => {
+    await revokeInvitation(actor, uuid(invitationId));
+    return "Invitation revoked.";
   });
 }
 

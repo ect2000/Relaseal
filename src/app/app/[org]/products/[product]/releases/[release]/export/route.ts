@@ -17,6 +17,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ org:
   const ctx = await requireOrg(org);
   if (!ctx) return NextResponse.json({ error: "not_found" }, { status: 404 });
   if (!/^[0-9a-f-]{36}$/i.test(release)) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  // Exports write an audit record, so refuse cross-site initiated requests (CSRF via
+  // top-level navigation would otherwise carry the Lax session cookie).
+  const site = req.headers.get("sec-fetch-site");
+  if (site && site !== "same-origin" && site !== "none") return NextResponse.json({ error: "cross_site" }, { status: 403 });
   const format = req.nextUrl.searchParams.get("format") ?? "json";
   try {
     return await withOrg(ctx.org.id, async (tx) => {

@@ -12,7 +12,8 @@ export default async function Audit({ params, searchParams }: { params: Promise<
   const { org: slug } = await params;
   const { before } = await searchParams;
   const ctx = await requireOrg(slug);
-  const cursor = Number(before) > 0 ? Number(before) : undefined;
+  const n = Number(before);
+  const cursor = Number.isSafeInteger(n) && n > 0 ? n : undefined;
   const { events, chain } = await withOrg(ctx.org.id, async (tx) => {
     const events = await auditPage(tx, { before: cursor, limit: 100 });
     const [chain] = await tx.execute<{ broken: number | null; total: number }>(

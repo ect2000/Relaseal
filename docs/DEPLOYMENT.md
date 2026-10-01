@@ -2,46 +2,56 @@
 
 ## Local
 
-Node 24 LTS (tested with 24.13.1), npm, `npm ci`, `npm run dev`. Open http://localhost:3000. Development leads are persisted under ignored `.data/leads.jsonl`; use fictional data only.
+Node 24, npm. PostgreSQL 15+ binaries on PATH (`initdb`, `pg_ctl`, `psql`).
 
-## Supabase
+```sh
+npm ci
+npm run db:local -- init      # creates .data/pg on port 54329 + relaseal, relaseal_test, relaseal_e2e; migrates
+cp .env.example .env.local     # set DATABASE_URL=postgres://relaseal@localhost:54329/relaseal, ALLOW_SIGNUP=true
+npm run dev
+```
 
-1. Create a project in an appropriate region.
-2. Apply `supabase/migrations/202609280001_leads.sql` in the SQL editor or migrations workflow.
-3. Configure `NEXT_PUBLIC_SUPABASE_URL` and **server-only** `SUPABASE_SERVICE_ROLE_KEY` in Vercel Production. No public anon key is needed.
-4. Publish confirmed operator and contact details. Review privacy notice, processing contracts and actual retention process.
-5. Deploy and submit a designated test lead; verify the row then delete it through an authorized server/admin session. Never test against real prospect records.
+Open http://localhost:3000/signup. Connect any public GitHub repository with releases (e.g. `aquasecurity/trivy`).
 
-The migration enables RLS, revokes public/authenticated access, and restricts the rate-limit RPC to the service role. No public SELECT/UPDATE/DELETE policies exist. Rate-limit cleanup happens on the next call. Implement a scheduled retention procedure before volume grows.
+Tests:
 
-## Environment
+```sh
+npm run lint && npm run typecheck && npm test
+TEST_DATABASE_URL=postgres://relaseal@localhost:54329/relaseal_test npm run test:integration
+npm run build && E2E_DATABASE_URL=postgres://relaseal@localhost:54329/relaseal_e2e npm run test:e2e
+```
 
-| Variable                                              | Requirement                                                  |
-| ----------------------------------------------------- | ------------------------------------------------------------ |
-| `NEXT_PUBLIC_SITE_URL`                                | Public production canonical origin                           |
-| `NEXT_PUBLIC_SUPABASE_URL`                            | Production lead capture                                      |
-| `SUPABASE_SERVICE_ROLE_KEY`                           | Production lead capture; never client-visible                |
-| `LEGAL_OPERATOR_NAME`                                 | Confirmed publishable operator identity                      |
-| `LEGAL_CONTACT_EMAIL`                                 | Published privacy/business contact                           |
-| `LEGAL_PUBLIC_ADDRESS`                                | Only when a lawful publishable business address is available |
-| `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST` | Optional, consent-gated, off by default                      |
-| `ALLOW_DEV_LEADS`                                     | Local production-test override only; ignored on Vercel       |
+## Production (Vercel + Supabase Postgres)
 
-## Vercel
+1. **Database.** Create a Supabase project (EU region for EU customers). Run migrations with the *direct* connection string as the `postgres` role:
+   `DATABASE_URL=<direct url> npm run db:migrate`. The migration creates schema `relaseal`, role `relaseal_app`, RLS policies, triggers, and revokes `anon`/`authenticated`.
+2. **Runtime connection.** Set `DATABASE_URL` in Vercel to the *pooled* transaction-mode URL (port 6543). `prepare: false` is already configured.
+3. **Secrets.** `APP_SECRET` (32+ random chars), `CRON_SECRET` (Vercel sends it as `Authorization: Bearer`), `ALLOW_SIGNUP=false` for invitation-only pilots.
+4. **GitHub App** (optional but needed for private repos): create an App with the permissions and URLs in `PROVIDERS.md`, then set `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_WEBHOOK_SECRET`.
+5. **Cron.** `vercel.json` schedules `/api/cron/jobs` daily (Hobby limit). On Pro, change to `*/5 * * * *` for faster retries; normal processing already happens immediately via `after()`.
+6. Deploy, sign up the operator account, create the organization, then set `ALLOW_SIGNUP=false` if desired.
 
-Authenticated CLI flow: `vercel link --yes --project relaseal`, `vercel` (preview), verify, `vercel --prod`. Add environment values with `vercel env add NAME production`, then redeploy. Never commit real env files or put secrets into CLI command history. Enable Web Analytics in Vercel project settings; check events after real traffic arrives.
+Without `DATABASE_URL` the public site runs exactly as before and `/app` returns 404 / `/login` explains the workspace is not configured.
 
-Current project is already deployed at https://relaseal.vercel.app. Canonical origin and Web Analytics are configured. Pageview and custom-event ingestion returned 200 during verification.
+## Lead capture (unchanged)
 
-GitHub pushes to `ect2000/Relaseal` work, but Vercel's GitHub integration cannot yet access this repository. Grant the Vercel GitHub App access in the repository/account installation settings, then run `vercel git connect https://github.com/ect2000/Relaseal --yes`. Until then use `vercel deploy --prod` for future changes.
+Apply `supabase/migrations/202609280001_leads.sql`, set `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `LEGAL_OPERATOR_NAME`, `LEGAL_CONTACT_EMAIL`. Without them the pilot form is disabled and the API returns 503.
 
-## Failure behavior
+## Environment reference
 
-- Missing production storage or publishable operator name/contact: disabled form, API 503, no success message.
-- Database or limiter unavailable: 503, no success event.
-- Invalid form/URL: 400; wrong origin: 403; too many submissions: 429; oversized body: 413.
-- No email confirmation or notification service is configured. Pilot owner must review stored leads in Supabase.
+See `.env.example` — every variable is documented there. Missing optional integrations disable themselves cleanly:
 
-## Legal publication gap
+| Missing | Effect |
+| --- | --- |
+| `DATABASE_URL` | Product workspace disabled; marketing site and demo work |
+| GitHub App variables | Only public repositories; Settings shows "not configured" |
+| `GITHUB_PUBLIC_TOKEN` | Public mode limited to 60 GitHub API requests/hour per server IP |
+| `CRON_SECRET` | `/api/cron/jobs` returns 401; jobs still run via `after()` |
+| `AI_PROVIDER` | Assistant features hidden |
 
-No company, registration number, address or contact is invented. Imprint/privacy show only configured details and transparently disclose omissions. The operator must review jurisdiction-specific publication duties before relying on this as a finished legal notice.
+## Operations
+
+- Logs are single-line JSON (`event` field): `job.succeeded`, `job.failed`, `webhook.processed`, `webhook.bad_signature`, `auth.login_failed`, `action.failed`. Sensitive keys are redacted.
+- Failed jobs (last 7 days) are listed on the organization overview. Jobs retry with exponential backoff (30 s → 1 h, 5 attempts).
+- Audit chain: `select relaseal.verify_audit_chain('<org uuid>')` returns `null` when intact.
+- Backups: rely on Supabase PITR; evidence is designed to be retained for years (`EVIDENCE-MODEL.md`).

@@ -6,7 +6,7 @@ import { z } from "zod";
 const schema = z.object({
   DATABASE_URL: z.string().url().optional(),
   APP_SECRET: z.string().min(32).optional(),
-  ALLOW_SIGNUP: z.enum(["true", "false"]).default("true"),
+  ALLOW_SIGNUP: z.enum(["true", "false"]).default("false"),
   CRON_SECRET: z.string().min(16).optional(),
   GITHUB_APP_ID: z.string().regex(/^\d+$/).optional(),
   GITHUB_APP_SLUG: z.string().regex(/^[a-z0-9-]+$/).optional(),
@@ -19,7 +19,7 @@ const schema = z.object({
   ANTHROPIC_API_KEY: z.string().optional(),
   ANTHROPIC_MODEL: z.string().default("claude-sonnet-5-5"),
   OPENAI_API_KEY: z.string().optional(),
-  OPENAI_MODEL: z.string().default("gpt-5"),
+  OPENAI_MODEL: z.string().optional(),
 });
 
 export type ServerEnv = z.infer<typeof schema>;
@@ -59,6 +59,6 @@ export function githubAppConfigured() {
 export function appSecret(): string {
   const s = env().APP_SECRET;
   if (s) return s;
-  if (process.env.NODE_ENV !== "production") return "relaseal-development-secret-do-not-use";
+  if (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test") return "relaseal-development-secret-do-not-use";
   throw new Error("APP_SECRET is required in production");
 }

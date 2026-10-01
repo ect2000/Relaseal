@@ -86,8 +86,8 @@ export async function orgVulnerabilities(tx: Tx, filter: { status?: string; q?: 
   const conds = [];
   if (filter.status === "pending") conds.push(inArray(vulnerabilityOccurrences.status, ["OPEN", "UNDER_REVIEW"]));
   if (filter.q) {
-    const q = filter.q.trim();
-    conds.push(or(ilike(vulnerabilities.id, `%${q}%`), sql`${q} = any(${vulnerabilities.aliases})`, ilike(components.name, `%${q}%`)));
+    const q = filter.q.trim().slice(0, 100);
+    conds.push(or(ilike(vulnerabilities.id, `%${likeEscape(q)}%`), sql`${q} = any(${vulnerabilities.aliases})`, ilike(components.name, `%${likeEscape(q)}%`)));
   }
   const rows = await tx
     .select({

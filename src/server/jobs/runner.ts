@@ -46,7 +46,9 @@ export function drainJobs(budgetMs = 25_000): Promise<number> {
           } catch (e) {
             const retryable = e instanceof ProviderError ? e.retryable : !(e instanceof ServiceError);
             const message = e instanceof Error ? e.message : String(e);
-            await failJob(db, job, message, retryable);
+            // Only messages we wrote are shown to tenants; anything else stays in logs.
+            const visible = e instanceof ServiceError || e instanceof ProviderError ? message : "Internal error (logged)";
+            await failJob(db, job, visible, retryable);
             log.error("job.failed", { id: job.id, kind: job.kind, org: job.organization_id, attempt: job.attempts, retryable, error: message });
           }
           processed++;

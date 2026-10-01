@@ -43,6 +43,7 @@ export async function audit(
     // created_at / prev_hash / hash are set by the chaining trigger.
     createdAt: new Date(),
     hash: "",
+    seq: 0,
   } as typeof auditEvents.$inferInsert);
 }
 

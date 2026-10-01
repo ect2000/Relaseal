@@ -3,7 +3,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { systemDb, withOrg } from "../db/client";
 import { providerConnections, releases, repositories, webhookDeliveries } from "../db/schema";
-import { appSecret } from "../env";
+import { appSecret, env } from "../env";
+import { installationState } from "../providers/github/app";
 import { enqueue } from "../jobs/queue";
 import { audit, systemActor, type Actor } from "./core";
 import { log } from "../log";
@@ -69,9 +70,13 @@ export async function handleGithubWebhook(event: string, deliveryId: string, pay
   const repoId = repo.id != null ? String(repo.id) : null;
   const db = systemDb();
 
-  if (event === "installation" && (payload.action === "deleted" || payload.action === "suspend" || payload.action === "unsuspend")) {
+  if (event === "installation" && ["deleted", "suspend", "unsuspend"].includes(String(payload.action))) {
+    // Never trust the payload alone for state changes (a captured body could be replayed
+    // under a new delivery id): re-read the installation's current state from GitHub.
     const id = Number((payload.installation as J)?.id);
-    const status = payload.action === "unsuspend" ? "active" : payload.action === "deleted" ? "removed" : "suspended";
+    if (!Number.isSafeInteger(id)) return "ignored";
+    const e = env();
+    const status = await installationState({ appId: e.GITHUB_APP_ID!, privateKey: e.GITHUB_APP_PRIVATE_KEY! }, id);
     await db.update(providerConnections).set({ status }).where(and(eq(providerConnections.provider, "github"), eq(providerConnections.installationId, id)));
     return `installation ${status}`;
   }
@@ -150,6 +155,11 @@ export async function scheduleRescans(hours = 24, limit = 50) {
   return rows.length;
 }
 
-export async function markDelivery(id: string, status: "ignored" | "failed", detail: string) {
+export async function markDelivery(id: string, status: "ignored", detail: string) {
   await systemDb().update(webhookDeliveries).set({ status, detail: detail.slice(0, 500) }).where(inArray(webhookDeliveries.deliveryId, [id]));
+}
+
+/** Forgets a delivery that failed to process so GitHub's redelivery is accepted. */
+export async function forgetDelivery(id: string) {
+  await systemDb().delete(webhookDeliveries).where(eq(webhookDeliveries.deliveryId, id));
 }

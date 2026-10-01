@@ -188,7 +188,7 @@ export default async function ProductPage({ params }: { params: Promise<{ org: s
             <header><h2 id="policy">Evidence policy</h2></header>
             <div className="rs-body">
               <ActionForm action={updatePolicyAction.bind(null, slug, product.id)}>
-                <fieldset disabled={!write} style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 6 }}>
+                <fieldset disabled={!can(ctx.role, "release.approve")} style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 6 }}>
                   <legend className="rs-small rs-muted" style={{ marginBottom: 6 }}>Evidence required for every release of this product. Completeness = satisfied ÷ required.</legend>
                   {EVIDENCE_REQUIREMENTS.map((r) => (
                     <label key={r.key} className="rs-row rs-small" style={{ gap: 8, alignItems: "flex-start", flexWrap: "nowrap" }}>
@@ -197,7 +197,7 @@ export default async function ProductPage({ params }: { params: Promise<{ org: s
                     </label>
                   ))}
                 </fieldset>
-                {write && <div className="rs-row"><SubmitButton className="rs-btn" pendingLabel="Saving…">Save policy</SubmitButton></div>}
+                {can(ctx.role, "release.approve") && <div className="rs-row"><SubmitButton className="rs-btn" pendingLabel="Saving…">Save policy</SubmitButton></div>}
               </ActionForm>
             </div>
           </section>

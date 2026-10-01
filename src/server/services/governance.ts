@@ -1,7 +1,7 @@
 // Human decisions: vulnerability decisions (VEX), release risk reviews, approvals and
 // manually attached evidence. All are append-only; every one produces evidence + audit.
 import { createHash, randomUUID } from "node:crypto";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { Tx } from "../db/client";
 import {
   approvals,
@@ -226,6 +226,22 @@ export async function attachDocument(
 
 export async function recordExport(tx: Tx, actor: Actor, releaseId: string, digest: string, document: Record<string, unknown>) {
   if (!actor.userId) return;
+  // One record per user, digest and format per hour is enough for the audit trail.
+  const recent = await tx
+    .select({ id: passportRecords.id })
+    .from(passportRecords)
+    .where(
+      and(
+        eq(passportRecords.releaseId, releaseId),
+        eq(passportRecords.kind, "export"),
+        eq(passportRecords.digest, digest),
+        eq(passportRecords.createdBy, actor.userId),
+        sql`${passportRecords.document}->>'format' = ${String(document.format ?? "")}`,
+        sql`${passportRecords.createdAt} > now() - interval '1 hour'`,
+      ),
+    )
+    .limit(1);
+  if (recent.length) return;
   await tx.insert(passportRecords).values({ organizationId: actor.orgId, releaseId, kind: "export", digest, document, createdBy: actor.userId });
   await audit(tx, actor, "passport.exported", "release", releaseId, { digest });
 }

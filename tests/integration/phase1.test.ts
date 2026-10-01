@@ -12,7 +12,7 @@ if (!url) throw new Error("TEST_DATABASE_URL is required for integration tests")
 
 import { systemDb, withOrg } from "../../src/server/db/client";
 import * as schema from "../../src/server/db/schema";
-import { createOrganization } from "../../src/server/services/orgs";
+import { createOrganization, inviteMember, pendingInvitationsFor, acceptInvitation, listMembers } from "../../src/server/services/orgs";
 import { createProduct } from "../../src/server/services/products";
 import { connectRepository, syncRepository, collectRelease, registerRelease } from "../../src/server/services/sync";
 import { importSbom } from "../../src/server/services/sbom";
@@ -20,7 +20,8 @@ import { scanRelease } from "../../src/server/services/scan";
 import { recordDecision, recordRiskReview, approveRelease, attachDocument } from "../../src/server/services/governance";
 import { loadPassport } from "../../src/server/services/passport";
 import { releaseDiff, passportExport, cyclonedxVex } from "../../src/server/services/exports";
-import { claimJobs } from "../../src/server/jobs/queue";
+import { claimJobs, enqueue } from "../../src/server/jobs/queue";
+import { audit } from "../../src/server/services/core";
 import { contentDigest, canonicalize, sha256Hex } from "../../src/server/domain/canonical";
 import type { Actor } from "../../src/server/services/core";
 import type { SourceProvider, VulnerabilityProvider } from "../../src/server/providers/types";
@@ -255,4 +256,39 @@ test("history is append-only and the audit chain verifies", async () => {
   const actions = (await withOrg(A.orgId, (tx) => tx.select({ a: schema.auditEvents.action }).from(schema.auditEvents))).map((r) => r.a);
   for (const a of ["organization.created", "product.created", "repository.connected", "release.discovered", "sbom.imported", "vulnerability.detected", "vex.updated", "risk_decision.created", "evidence.captured", "approval.given"])
     assert.ok(actions.includes(a), `missing audit action ${a}`);
+});
+
+test("hardening: concurrent audit writers never fork the chain", async () => {
+  await Promise.all(
+    Array.from({ length: 25 }, (_, i) => withOrg(A.orgId, (tx) => audit(tx, A, "test.concurrent", "test", null, { i }))),
+  );
+  const [{ broken }] = await withOrg(A.orgId, (tx) => tx.execute<{ broken: number | null }>(sql`select relaseal.verify_audit_chain(${A.orgId}::uuid) as broken`));
+  assert.equal(broken, null);
+});
+
+test("hardening: job dedupe keys are per organization", async () => {
+  await withOrg(A.orgId, (tx) => enqueue(tx, A.orgId, "release.scan", { releaseId: "x" }, { dedupeKey: "scan:shared" }));
+  await withOrg(B.orgId, (tx) => enqueue(tx, B.orgId, "release.scan", { releaseId: "x" }, { dedupeKey: "scan:shared" }));
+  const n = await systemDb().execute<{ n: number }>(sql`select count(*)::int as n from relaseal.jobs where dedupe_key = 'scan:shared'`);
+  assert.equal(n[0].n, 2);
+});
+
+test("hardening: superseded evidence cannot be reactivated; releases are column-restricted", async () => {
+  const [old] = await withOrg(A.orgId, (tx) => tx.select().from(schema.evidence).where(eq(schema.evidence.status, "superseded")).limit(1));
+  assert.ok(old, "fixture has superseded evidence");
+  await rejectsWith(withOrg(A.orgId, (tx) => tx.update(schema.evidence).set({ status: "active" }).where(eq(schema.evidence.id, old.id))), /cannot be reactivated/);
+  await rejectsWith(withOrg(A.orgId, (tx) => tx.update(schema.releases).set({ version: "evil" })), /permission denied/);
+  await rejectsWith(withOrg(A.orgId, (tx) => tx.update(schema.sboms).set({ rawSha256: "0".repeat(64) })), /permission denied/);
+});
+
+test("hardening: invitations require acceptance by the invited email", async () => {
+  await inviteMember(A, "b@example.com", "ENGINEER");
+  await rejectsWith(inviteMember({ ...A, role: "ADMIN" }, "x@example.com", "OWNER"), /Only owners/);
+  const forB = await pendingInvitationsFor("B@example.com");
+  assert.equal(forB.length, 1);
+  await rejectsWith(acceptInvitation({ id: B.userId!, email: "someone-else@example.com" }, forB[0].id), /not found/);
+  const org = await acceptInvitation({ id: B.userId!, email: "b@example.com" }, forB[0].id);
+  assert.equal(org.id, A.orgId);
+  assert.ok((await listMembers(A.orgId)).some((m) => m.userId === B.userId && m.role === "ENGINEER"));
+  assert.equal((await pendingInvitationsFor("b@example.com")).length, 0);
 });

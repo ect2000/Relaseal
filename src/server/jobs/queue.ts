@@ -4,12 +4,22 @@
 import { sql } from "drizzle-orm";
 import type { Db, Tx } from "../db/client";
 import { jobs } from "../db/schema";
+import { ServiceError } from "../services/core";
 
 export type JobKind =
   | "repository.sync"
   | "release.collect"
   | "release.scan"
   | "sbom.import_asset";
+
+/** Upper bound of pending jobs per organization (protects the shared queue). */
+export const MAX_PENDING_JOBS_PER_ORG = 300;
+
+export class QueueFullError extends ServiceError {
+  constructor() {
+    super("Too many background jobs are pending for this organization. Try again shortly.", "unavailable");
+  }
+}
 
 export async function enqueue(
   tx: Tx,
@@ -18,6 +28,12 @@ export async function enqueue(
   payload: Record<string, unknown>,
   opts: { dedupeKey?: string; delaySeconds?: number } = {},
 ) {
+  // RLS scopes this count to the caller's organization.
+  const [{ n }] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(jobs)
+    .where(sql`${jobs.status} in ('queued','running')`);
+  if (n >= MAX_PENDING_JOBS_PER_ORG) throw new QueueFullError();
   await tx
     .insert(jobs)
     .values({
@@ -40,14 +56,24 @@ export interface ClaimedJob {
   max_attempts: number;
 }
 
-/** Claims ready jobs across tenants (system context). Stale locks are reclaimed. */
+/**
+ * Claims ready jobs across tenants (system context). Fair: the oldest ready job of each
+ * organization is preferred before a second job of any organization. Stale locks are
+ * reclaimed.
+ */
 export async function claimJobs(db: Db, limit: number): Promise<ClaimedJob[]> {
   return (await db.execute(sql`
     update relaseal.jobs set status = 'running', attempts = attempts + 1, locked_until = now() + interval '5 minutes'
     where id in (
-      select id from relaseal.jobs
-      where (status = 'queued' and run_after <= now()) or (status = 'running' and locked_until < now())
-      order by run_after limit ${limit} for update skip locked)
+      select j.id from relaseal.jobs j
+      join (
+        select id, row_number() over (partition by organization_id order by run_after) as rank
+        from relaseal.jobs
+        where (status = 'queued' and run_after <= now()) or (status = 'running' and locked_until < now())
+      ) ready on ready.id = j.id
+      order by ready.rank, j.run_after
+      limit ${limit}
+      for update of j skip locked)
     returning id, organization_id, kind, payload, attempts, max_attempts`)) as unknown as ClaimedJob[];
 }
 

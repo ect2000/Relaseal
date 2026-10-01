@@ -90,3 +90,15 @@ test("passport digest ignores approvals and order, reacts to content", () => {
   const d3 = passportDigest(digestBasis({ ...base, evidence: [{ ...ev[0], contentHash: "sha256:" + "4".repeat(64) }, ev[1]] }));
   assert.notEqual(d1, d3);
 });
+
+test("passport digest covers the evidence policy", () => {
+  const base = { productId: "p", version: "v1", tag: "v1", commit: null, evidence: [] };
+  assert.notEqual(
+    passportDigest(digestBasis({ ...base, policy: ["sbom", "approval"] })),
+    passportDigest(digestBasis({ ...base, policy: ["sbom"] })),
+  );
+  assert.equal(
+    passportDigest(digestBasis({ ...base, policy: ["sbom", "approval"] })),
+    passportDigest(digestBasis({ ...base, policy: ["approval", "sbom"] })),
+  );
+});

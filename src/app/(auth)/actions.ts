@@ -48,7 +48,8 @@ export async function login(_: ActionState, data: FormData): Promise<ActionState
   const email = String(data.get("email") ?? "").trim().toLowerCase().slice(0, 254);
   const password = String(data.get("password") ?? "").slice(0, 256);
   const ip = await clientIp();
-  if (!(await withinRateLimit(`login-ip:${ip}`, 30, 900)) || !(await withinRateLimit(`login-email:${email}`, 10, 900)))
+  // Per IP, and per (email, IP) so nobody can lock a victim out from elsewhere.
+  if (!(await withinRateLimit(`login-ip:${ip}`, 30, 900)) || !(await withinRateLimit(`login-email:${email}:${ip}`, 10, 900)))
     return { ok: false, message: "Too many sign-in attempts. Wait 15 minutes and try again." };
   const [user] = await systemDb()
     .select({ id: users.id, hash: users.passwordHash, disabled: users.disabledAt })

@@ -400,6 +400,25 @@ export const auditEvents = rs.table("audit_events", {
   createdAt: ts("created_at").notNull(),
   prevHash: text("prev_hash"),
   hash: text("hash").notNull(),
+  seq: bigint("seq", { mode: "number" }).notNull(),
+});
+
+export const auditHeads = rs.table("audit_heads", {
+  organizationId: uuid("organization_id").primaryKey(),
+  seq: bigint("seq", { mode: "number" }).notNull(),
+  hash: text("hash").notNull(),
+});
+
+export const invitations = rs.table("invitations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: orgId(),
+  emailNormalized: text("email_normalized").notNull(),
+  role: text("role").$type<Role>().notNull(),
+  invitedBy: uuid("invited_by").notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  expiresAt: ts("expires_at").notNull().defaultNow(),
+  acceptedAt: ts("accepted_at"),
+  revokedAt: ts("revoked_at"),
 });
 
 export const jobs = rs.table("jobs", {

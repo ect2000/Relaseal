@@ -1,12 +1,12 @@
 import { requireOrg } from "@/server/auth/guard";
 import { withOrg } from "@/server/db/client";
 import { providerConnections } from "@/server/db/schema";
-import { listMembers } from "@/server/services/orgs";
+import { listMembers, listOrgInvitations } from "@/server/services/orgs";
 import { can, ROLES } from "@/server/domain/roles";
 import { env, githubAppConfigured } from "@/server/env";
 import { ActionForm, SubmitButton } from "@/components/app/forms";
 import { When } from "@/components/app/bits";
-import { addMemberAction, changeRoleAction } from "../actions";
+import { changeRoleAction, inviteMemberAction, revokeInvitationAction } from "../actions";
 
 export const metadata = { title: "Settings" };
 
@@ -23,7 +23,11 @@ export default async function Settings({ params, searchParams }: { params: Promi
   const { github } = await searchParams;
   const ctx = await requireOrg(slug);
   const manage = can(ctx.role, "org.manage");
-  const [members, connections] = await Promise.all([listMembers(ctx.org.id), withOrg(ctx.org.id, (tx) => tx.select().from(providerConnections))]);
+  const [members, connections, invites] = await Promise.all([
+    listMembers(ctx.org.id),
+    withOrg(ctx.org.id, (tx) => tx.select().from(providerConnections)),
+    manage ? listOrgInvitations(ctx.org.id) : Promise.resolve([]),
+  ]);
   const appReady = githubAppConfigured();
   return (
     <div className="rs-stack">
@@ -63,11 +67,22 @@ export default async function Settings({ params, searchParams }: { params: Promi
           </table>
           {manage && (
             <div className="rs-body" style={{ borderTop: "1px solid var(--line)" }}>
-              <ActionForm action={addMemberAction.bind(null, slug)} resetOnSuccess>
+              {invites.length > 0 && (
+                <div className="rs-stack" style={{ gap: 6, marginBottom: 14 }}>
+                  <span className="rs-small rs-muted">Pending invitations</span>
+                  {invites.map((i) => (
+                    <ActionForm key={i.id} action={revokeInvitationAction.bind(null, slug, i.id)} className="rs-row">
+                      <span className="rs-small" style={{ flex: 1 }}>{i.emailNormalized} <span className="rs-chip">{i.role.toLowerCase()}</span></span>
+                      <SubmitButton className="rs-btn sm ghost" pendingLabel="…">Revoke</SubmitButton>
+                    </ActionForm>
+                  ))}
+                </div>
+              )}
+              <ActionForm action={inviteMemberAction.bind(null, slug)} resetOnSuccess>
                 <label className="rs-field">
-                  <span>Add member by email</span>
+                  <span>Invite by email</span>
                   <input className="rs-input" name="email" type="email" required placeholder="colleague@company.com" />
-                  <small>They need a Relaseal account first.</small>
+                  <small>They accept the invitation after signing in (or signing up) with this email.</small>
                 </label>
                 <label className="rs-field">
                   <span>Role</span>
@@ -75,7 +90,7 @@ export default async function Settings({ params, searchParams }: { params: Promi
                     {ROLES.filter((r) => r !== "OWNER" || ctx.role === "OWNER").map((r) => <option key={r} value={r}>{r.toLowerCase()} — {ROLE_HELP[r]}</option>)}
                   </select>
                 </label>
-                <div className="rs-row"><SubmitButton className="rs-btn" pendingLabel="Adding…">Add member</SubmitButton></div>
+                <div className="rs-row"><SubmitButton className="rs-btn" pendingLabel="Inviting…">Invite</SubmitButton></div>
               </ActionForm>
             </div>
           )}

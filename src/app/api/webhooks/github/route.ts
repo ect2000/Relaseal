@@ -1,7 +1,7 @@
 import { NextResponse, after, type NextRequest } from "next/server";
 import { env } from "@/server/env";
 import { verifyWebhookSignature } from "@/server/providers/github/app";
-import { handleGithubWebhook, markDelivery } from "@/server/services/github-app";
+import { forgetDelivery, handleGithubWebhook, markDelivery } from "@/server/services/github-app";
 import { drainJobs } from "@/server/jobs/runner";
 import { log } from "@/server/log";
 
@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, result });
   } catch (e) {
     log.error("webhook.failed", { event, delivery, error: e });
-    await markDelivery(delivery, "failed", e instanceof Error ? e.message : "error").catch(() => {});
+    await forgetDelivery(delivery).catch(() => {});
     return NextResponse.json({ error: "processing_failed" }, { status: 500 });
   }
 }

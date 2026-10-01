@@ -1,0 +1,65 @@
+# Security
+
+Relaseal stores evidence that customers may rely on in front of auditors and market surveillance authorities. Integrity of history and tenant isolation are the top priorities.
+
+## Threat model (summary)
+
+| Asset | Threat | Primary control |
+| --- | --- | --- |
+| Tenant data | Cross-tenant read/write (IDOR, forgotten filter) | Org from slug + membership; RLS on every tenant table via `SET LOCAL ROLE relaseal_app` + `app.org_id`; fail-closed without context |
+| Decisions, approvals, audit | Silent rewrite | Append-only triggers for every role, no DELETE grants, column-level UPDATE grants, hash-chained audit log with per-org sequence |
+| Evidence meaning | Weakening policy or evidence after approval | Digest covers evidence content and the evidence policy; approvals bind to a digest; stale approvals are shown |
+| Provider credentials | Leakage | GitHub App installation tokens minted per request, memory-only; never logged (redacting logger), never sent to the browser |
+| Ingestion | SSRF, parser abuse, DoS | Fixed API hosts, validated coordinates, single allow-listed redirect for assets without credentials, size caps while streaming, SBOM depth/count/size limits, per-org pending-job cap, fair claiming |
+| Accounts | Credential stuffing, enumeration | scrypt, rate limits per IP and per (email, IP), uniform login errors, invitation-based membership |
+| Webhooks | Spoofing, replay | HMAC-SHA256 over raw body (constant time), delivery-id idempotency, state-changing events re-verified with GitHub |
+
+## Controls in place
+
+- **AuthN:** email + password (scrypt N=2^15, r=8, p=1), 30-day DB sessions; the cookie holds a random 256-bit token and only its SHA-256 is stored. `__Host-` cookie in production, `HttpOnly`, `Secure`, `SameSite=Lax`.
+- **AuthZ:** roles OWNER, ADMIN, SECURITY, ENGINEER, VIEWER (`src/server/domain/roles.ts`). Asserting "not affected", accepting risk, recording risk reviews, approving releases and changing the evidence policy require Security/Admin/Owner. Connecting repositories through the GitHub App requires Admin/Owner.
+- **CSRF:** server actions are protected by Next.js Origin/Host checks. The only side-effecting GET (export) rejects `Sec-Fetch-Site: cross-site|same-site` and is deduplicated.
+- **Redirects:** post-login `next` accepts only `/app…` paths; other redirects are fixed or built from server data.
+- **Input validation:** zod / explicit validators on every action; uuids validated; LIKE wildcards escaped; URLs restricted to http(s) before rendering as links.
+- **Headers:** CSP (`frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`), HSTS, nosniff, DENY framing, restrictive Permissions-Policy. `unsafe-eval` only in development.
+- **Secrets:** server-only env, validated at first use; integrations disable themselves when unset; `APP_SECRET` mandatory outside development/test.
+- **Logging:** single-line JSON with recursive redaction of token/secret/password/authorization/cookie/private/api-key fields. Raw exception text is never shown to tenants (only messages Relaseal authored).
+- **Dependencies:** `npm audit` clean on 2026-10-01 (drizzle-kit was dropped because of a transitive esbuild advisory; migrations are hand-written SQL).
+
+## Privileged (system) database access
+
+Owner-role queries bypass RLS and are confined to: identity (`users`, `sessions`, `memberships`, `invitations`, `organizations`), auth rate limits, webhook routing (find orgs tracking a repository id), job claiming, cron housekeeping, and migrations. None takes tenant ids from user input without a membership check.
+
+## Review log
+
+### 2026-10-01 — Phase 1 review (independent reviewer agent)
+
+No cross-tenant read/write path was found. Confirmed issues and fixes (migration `0002_hardening.sql` + code):
+
+| # | Finding | Fix |
+| --- | --- | --- |
+| 1 | Global job dedupe key; unvalidated ids enqueued; unfair FIFO | Dedupe unique per org; entity existence checked under RLS before enqueue; 300 pending jobs/org cap; round-robin claiming |
+| 2 | Audit chain could fork under concurrent writers (reproduced: 60 parallel writers broke verification at event 17) | Per-org `audit_heads` row locked `FOR UPDATE`, chain on `seq`; existing pre-production rows re-anchored; concurrency test added |
+| 3 | Engineers could weaken the evidence policy before approval | Policy changes need `release.approve`; policy is part of the digest basis |
+| 4 | GitHub installation binding accepted any user who can see the installation | Require personal-account ownership or active org admin; App-backed repo connection limited to admins |
+| 5 | Direct member insertion enabled email enumeration and unsolicited org membership | Invitations accepted by the invitee; generic responses; per-org/day invite limit; org creation limited to 5/day/user; sign-up default off |
+| 6 | Export GET wrote immutable rows (CSRF / growth) | `Sec-Fetch-Site` guard; hourly dedupe per user/digest/format |
+| 7 | Failed webhook deliveries could not be redelivered; replayed installation events | Delivery row removed on failure; installation state re-read from GitHub |
+| 8 | Per-email lockout of victims; unbounded rate-limit rows | Key per (email, IP) + per IP; cron janitor for rate limits, expired sessions, old jobs |
+| 9 | Raw error text persisted and shown | Only Relaseal-authored messages persisted; others "Internal error (logged)" |
+| 10 | Ingest DoS via attacker-controlled public repos | Asset hashing budget 100 MB/release, SBOM 50 MB/100k components, per-org job cap |
+
+Hardening also applied: superseded evidence cannot be reactivated (trigger); `releases` UPDATE limited to collection columns; no UPDATE on `sboms`; owner-demotion race closed by locking all membership rows; audit cursor validated; vulnerability search escaped and length-capped.
+
+### Accepted / open
+
+- CSP still allows `'unsafe-inline'` scripts (Next.js inline runtime). Move to nonce-based CSP.
+- `relaseal_app` can write the shared OSV `vulnerabilities` catalogue (needed during scans). Only scan code writes it, from provider data; move to a system path if tenant-controlled code paths ever touch it.
+- No separation-of-duties rule (one Security user may review risk and approve). Product setting planned.
+- Exports include the exporter's name and email and internal user ids; disclosed in the UI notice.
+- No MFA or SSO yet (planned before larger customers; GitHub sign-in planned).
+- No external penetration test has been performed.
+
+## Reporting vulnerabilities in Relaseal
+
+Until a published security.txt exists, report privately to the operator contact configured in `LEGAL_CONTACT_EMAIL`.

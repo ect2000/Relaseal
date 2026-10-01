@@ -13,6 +13,8 @@ export interface DigestBasis {
   schema: typeof PASSPORT_SCHEMA;
   product: string;
   release: { version: string; tag: string | null; commit: string | null };
+  /** Evidence requirements in force: weakening the policy invalidates approvals. */
+  policy: string[];
   evidence: DigestEvidence[];
 }
 
@@ -27,6 +29,7 @@ export function digestBasis(input: {
   version: string;
   tag: string | null;
   commit: string | null;
+  policy?: readonly string[];
   evidence: DigestEvidence[];
 }): DigestBasis {
   const evidence = input.evidence
@@ -41,6 +44,7 @@ export function digestBasis(input: {
     schema: PASSPORT_SCHEMA,
     product: input.productId,
     release: { version: input.version, tag: input.tag, commit: input.commit },
+    policy: [...(input.policy ?? [])].sort(),
     evidence,
   };
 }

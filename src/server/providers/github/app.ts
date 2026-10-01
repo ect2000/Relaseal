@@ -44,16 +44,18 @@ export async function installationToken(
 }
 
 /**
- * Verifies that the user completing the installation flow can actually access the
- * installation (prevents attaching someone else's installation_id via a crafted
- * callback URL). The user token is used once and discarded.
+ * Verifies that the user completing the installation flow controls the installation:
+ * a personal account must be their own, an organization must have them as an active
+ * admin. Seeing an installation (e.g. as a collaborator) is not enough. This prevents
+ * attaching someone else's installation_id via a crafted callback URL. The user token
+ * is used for these checks only and discarded.
  */
 export async function userCanAccessInstallation(
   cfg: { clientId: string; clientSecret: string },
   code: string,
   installationId: number,
   fetchImpl: Fetch = fetch,
-): Promise<{ ok: boolean; account: string | null }> {
+): Promise<{ ok: boolean; account: string | null; reason?: string }> {
   const tokenRes = await fetchImpl("https://github.com/login/oauth/access_token", {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json", "User-Agent": "Relaseal" },
@@ -62,21 +64,52 @@ export async function userCanAccessInstallation(
     cache: "no-store",
   });
   const tokenBody = (await tokenRes.json().catch(() => ({}))) as { access_token?: string };
-  if (!tokenRes.ok || !tokenBody.access_token) return { ok: false, account: null };
-  const res = await fetchImpl(`${GITHUB_API}/user/installations?per_page=100`, {
+  if (!tokenRes.ok || !tokenBody.access_token) return { ok: false, account: null, reason: "oauth" };
+  const get = (path: string) =>
+    fetchImpl(`${GITHUB_API}${path}`, {
+      headers: {
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "Relaseal",
+        Authorization: `Bearer ${tokenBody.access_token}`,
+      },
+      signal: AbortSignal.timeout(15000),
+      cache: "no-store",
+    });
+  const [userRes, instRes] = await Promise.all([get("/user"), get("/user/installations?per_page=100")]);
+  if (!userRes.ok || !instRes.ok) return { ok: false, account: null, reason: "lookup" };
+  const user = (await userRes.json()) as { login?: string };
+  const body = (await instRes.json()) as { installations?: { id: number; account?: { login?: string; type?: string } }[] };
+  const match = body.installations?.find((i) => i.id === installationId);
+  const login = match?.account?.login ?? null;
+  if (!match || !login) return { ok: false, account: null, reason: "not_visible" };
+  if (match.account?.type === "User") return { ok: login === user.login, account: login, reason: "not_owner" };
+  const mem = await get(`/user/memberships/orgs/${encodeURIComponent(login)}`);
+  if (!mem.ok) return { ok: false, account: login, reason: "not_admin" };
+  const m = (await mem.json()) as { role?: string; state?: string };
+  return { ok: m.role === "admin" && m.state === "active", account: login, reason: "not_admin" };
+}
+
+/** Current state of an installation, read with the app JWT (used to re-verify webhooks). */
+export async function installationState(
+  cfg: { appId: string; privateKey: string },
+  installationId: number,
+  fetchImpl: Fetch = fetch,
+): Promise<"active" | "suspended" | "removed"> {
+  const res = await fetchImpl(`${GITHUB_API}/app/installations/${installationId}`, {
     headers: {
       Accept: "application/vnd.github+json",
       "X-GitHub-Api-Version": "2022-11-28",
       "User-Agent": "Relaseal",
-      Authorization: `Bearer ${tokenBody.access_token}`,
+      Authorization: `Bearer ${appJwt(cfg.appId, cfg.privateKey)}`,
     },
     signal: AbortSignal.timeout(15000),
     cache: "no-store",
   });
-  if (!res.ok) return { ok: false, account: null };
-  const body = (await res.json()) as { installations?: { id: number; account?: { login?: string } }[] };
-  const match = body.installations?.find((i) => i.id === installationId);
-  return { ok: Boolean(match), account: match?.account?.login ?? null };
+  if (res.status === 404) return "removed";
+  if (!res.ok) throw new ProviderError(`Installation lookup failed (${res.status})`, res.status, true);
+  const body = (await res.json()) as { suspended_at?: string | null };
+  return body.suspended_at ? "suspended" : "active";
 }
 
 /** Constant-time check of X-Hub-Signature-256 over the raw request body. */
