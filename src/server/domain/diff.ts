@@ -63,10 +63,15 @@ export interface ReleaseDiff {
     removed: SnapshotCheck[];
     changed: { name: string; from: string | null; to: string | null }[];
   };
+  /**
+   * Evidence is release-specific (run ids, asset ids differ), so releases are compared
+   * by evidence shape: how many records of each type each release has. Documents are
+   * additionally listed by title because they are human-curated.
+   */
   evidence: {
-    added: SnapshotEvidence[];
-    removed: SnapshotEvidence[];
-    changed: { type: string; title: string; externalId: string }[];
+    byType: { type: string; from: number; to: number }[];
+    documentsAdded: string[];
+    documentsRemoved: string[];
   };
 }
 
@@ -92,7 +97,6 @@ const byIdentity = (a: { identity: string }, b: { identity: string }) => (a.iden
  * re-introduced".
  */
 const findingKey = (f: SnapshotFinding) => `${f.vulnerabilityId}|${f.componentIdentity}`;
-const evidenceKey = (e: SnapshotEvidence) => `${e.type}|${e.source}|${e.externalId}`;
 const checkKey = (c: SnapshotCheck) => c.name;
 
 export function diffReleases(from: ReleaseSnapshot, to: ReleaseSnapshot): ReleaseDiff {
@@ -130,13 +134,17 @@ export function diffReleases(from: ReleaseSnapshot, to: ReleaseSnapshot): Releas
 
   const ca = new Map(from.checks.map((c) => [checkKey(c), c])),
     cb = new Map(to.checks.map((c) => [checkKey(c), c]));
-  const ea = new Map(from.evidence.map((e) => [evidenceKey(e), e])),
-    eb = new Map(to.evidence.map((e) => [evidenceKey(e), e]));
-  // Evidence is release-specific, so external ids differ between releases; compare
-  // the shape by type + title where ids differ, and hashes where ids match.
-  const evTypeTitle = (e: SnapshotEvidence) => `${e.type}|${e.title}`;
-  const at = new Set(from.evidence.map(evTypeTitle)),
-    bt = new Set(to.evidence.map(evTypeTitle));
+  const countByType = (list: SnapshotEvidence[]) => {
+    const m = new Map<string, number>();
+    list.forEach((e) => m.set(e.type, (m.get(e.type) ?? 0) + 1));
+    return m;
+  };
+  const ta = countByType(from.evidence),
+    tb = countByType(to.evidence);
+  const types = [...new Set([...ta.keys(), ...tb.keys()])].sort();
+  const docs = (list: SnapshotEvidence[]) => new Set(list.filter((e) => e.type === "DOCUMENT").map((e) => e.title));
+  const da = docs(from.evidence),
+    db = docs(to.evidence);
 
   const sev = (f: SnapshotFinding) => ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"].indexOf(f.severity);
   const bySeverity = (x: SnapshotFinding, y: SnapshotFinding) => sev(x) - sev(y) || x.vulnerabilityId.localeCompare(y.vulnerabilityId);
@@ -166,11 +174,9 @@ export function diffReleases(from: ReleaseSnapshot, to: ReleaseSnapshot): Releas
         .map(([k, c]) => ({ name: k, from: ca.get(k)!.conclusion, to: c.conclusion })),
     },
     evidence: {
-      added: to.evidence.filter((e) => !ea.has(evidenceKey(e)) && !at.has(evTypeTitle(e))),
-      removed: from.evidence.filter((e) => !eb.has(evidenceKey(e)) && !bt.has(evTypeTitle(e))),
-      changed: [...eb]
-        .filter(([k, e]) => ea.has(k) && ea.get(k)!.contentHash !== e.contentHash)
-        .map(([, e]) => ({ type: e.type, title: e.title, externalId: e.externalId })),
+      byType: types.map((type) => ({ type, from: ta.get(type) ?? 0, to: tb.get(type) ?? 0 })).filter((t) => t.from !== t.to),
+      documentsAdded: [...db].filter((t) => !da.has(t)).sort(),
+      documentsRemoved: [...da].filter((t) => !db.has(t)).sort(),
     },
   };
 }

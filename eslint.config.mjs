@@ -4,5 +4,11 @@ import ts from "eslint-config-next/typescript";
 export default defineConfig([
   ...next,
   ...ts,
-  globalIgnores([".next/**", "next-env.d.ts", "artifacts/**"]),
+  {
+    rules: {
+      // Server actions receive (prevState, formData) even when unused.
+      "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
+    },
+  },
+  globalIgnores([".next/**", "next-env.d.ts", "artifacts/**", ".data/**"]),
 ]);

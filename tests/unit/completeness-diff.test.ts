@@ -111,3 +111,14 @@ test("release diff: components, findings, checks", () => {
   assert.deepEqual(d.checks.added.map((c) => c.name), ["e2e"]);
   assert.deepEqual(d.checks.changed, [{ name: "CodeQL", from: "failure", to: "success" }]);
 });
+
+test("release diff compares evidence by shape, not release-specific ids", () => {
+  const ev = (type: string, id: string, title = type) => ({ type, source: "github", externalId: id, title, contentHash: "sha256:" + "0".repeat(64) });
+  const d = diffReleases(
+    snap("v1", { evidence: [ev("CI_RUN", "1"), ev("CI_RUN", "2"), ev("SBOM", "a"), ev("DOCUMENT", "x", "Pentest Q2")] }),
+    snap("v2", { evidence: [ev("CI_RUN", "3"), ev("CI_RUN", "4"), ev("CI_RUN", "5"), ev("SBOM", "b"), ev("DOCUMENT", "y", "Pentest Q3")] }),
+  );
+  assert.deepEqual(d.evidence.byType, [{ type: "CI_RUN", from: 2, to: 3 }]);
+  assert.deepEqual(d.evidence.documentsAdded, ["Pentest Q3"]);
+  assert.deepEqual(d.evidence.documentsRemoved, ["Pentest Q2"]);
+});

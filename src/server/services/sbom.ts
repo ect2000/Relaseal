@@ -10,6 +10,22 @@ import { audit, captureEvidence, ServiceError, type Actor } from "./core";
 export const SBOM_ASSET_PATTERN = /(sbom|bom|cyclonedx|\.cdx|spdx)[^/]*\.json$/i;
 const CHUNK = 1000;
 
+/**
+ * Releases often ship one SBOM per platform artifact. Auto-import picks one
+ * representative document: a generic SBOM name first, then linux/amd64, then the
+ * first match. The others remain listed as artifacts and can be uploaded manually.
+ */
+export function pickSbomAsset<T extends { name: string; sizeBytes: number }>(assets: T[], maxBytes: number): T | null {
+  const candidates = assets.filter((a) => SBOM_ASSET_PATTERN.test(a.name) && a.sizeBytes <= maxBytes);
+  const score = (n: string) => {
+    const l = n.toLowerCase();
+    if (/^(s?bom|cyclonedx|spdx)([._-](cdx|spdx|cyclonedx))?\.json$/.test(l)) return 3;
+    if (/linux/.test(l) && /(amd64|x86_64)/.test(l)) return 2;
+    return 1;
+  };
+  return candidates.sort((a, b) => score(b.name) - score(a.name) || a.name.localeCompare(b.name))[0] ?? null;
+}
+
 function chunks<T>(list: T[], n = CHUNK): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n));

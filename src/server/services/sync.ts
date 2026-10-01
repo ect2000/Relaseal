@@ -18,7 +18,7 @@ import { parseRepoInput } from "../providers/github/provider";
 import { ProviderError, type NormalizedAsset, type NormalizedRelease, type SourceProvider } from "../providers/types";
 import { enqueue } from "../jobs/queue";
 import { audit, captureEvidence, ServiceError, type Actor } from "./core";
-import { importSbom, SBOM_ASSET_PATTERN } from "./sbom";
+import { importSbom, pickSbomAsset } from "./sbom";
 import type { ConnectionLike } from "./source";
 import { log } from "../log";
 
@@ -26,7 +26,9 @@ export type ProviderFactory = (conn: ConnectionLike) => SourceProvider;
 
 const HASH_DOWNLOAD_LIMIT = 50 * 1024 * 1024;
 const SBOM_DOWNLOAD_LIMIT = 50 * 1024 * 1024;
-const SYNC_RELEASE_LIMIT = 30;
+// Public (unauthenticated) mode shares GitHub's 60 requests/hour budget, so the initial
+// discovery is kept small; older releases can still be added by tag.
+const SYNC_RELEASE_LIMIT = { public: 5, github_app: 30 } as const;
 
 export async function connectRepository(
   actor: Actor,
@@ -124,7 +126,7 @@ export async function syncRepository(actor: Actor, repositoryId: string, factory
   const provider = factory(conn);
   let list: NormalizedRelease[];
   try {
-    list = await provider.listReleases({ owner: repo.owner, name: repo.name }, SYNC_RELEASE_LIMIT);
+    list = await provider.listReleases({ owner: repo.owner, name: repo.name }, SYNC_RELEASE_LIMIT[conn.mode]);
   } catch (e) {
     await withOrg(actor.orgId, (tx) =>
       tx.update(repositories).set({ syncError: e instanceof Error ? e.message.slice(0, 500) : "Sync failed" }).where(eq(repositories.id, repo.id)),
@@ -247,9 +249,10 @@ export async function collectRelease(actor: Actor, releaseId: string, factory: P
   const computed = new Map<string, string>();
   const sbomFiles: { asset: NormalizedAsset; raw: string }[] = [];
   let budget = 200 * 1024 * 1024;
+  const sbomAsset = pickSbomAsset(providerRelease?.assets ?? [], SBOM_DOWNLOAD_LIMIT);
   for (const a of providerRelease?.assets ?? []) {
     try {
-      if (SBOM_ASSET_PATTERN.test(a.name) && a.sizeBytes <= SBOM_DOWNLOAD_LIMIT) {
+      if (a === sbomAsset) {
         const bytes = await provider.downloadAsset(ref, a, SBOM_DOWNLOAD_LIMIT);
         sbomFiles.push({ asset: a, raw: new TextDecoder().decode(bytes) });
         if (!a.sha256) computed.set(a.externalId, createHash("sha256").update(bytes).digest("hex"));
