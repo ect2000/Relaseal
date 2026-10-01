@@ -2,7 +2,7 @@
 // Each connection has its own secret, so a delivery can only affect repositories that
 // were connected through that connection.
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { systemDb } from "../db/client";
 import { providerConnections, repositories, webhookDeliveries } from "../db/schema";
 import { parseWebhook, verifyWebhook, type WebhookAction } from "../providers/webhooks";
@@ -22,7 +22,7 @@ export async function handleProviderWebhook(provider: string, connectionId: stri
   const [conn] = await db
     .select()
     .from(providerConnections)
-    .where(and(eq(providerConnections.id, connectionId), eq(providerConnections.provider, provider), eq(providerConnections.mode, "token"), eq(providerConnections.status, "active")))
+    .where(and(eq(providerConnections.id, connectionId), eq(providerConnections.provider, provider), inArray(providerConnections.mode, ["token", "oauth"]), eq(providerConnections.status, "active")))
     .limit(1);
   const secret = conn ? webhookSecretOf(conn) : null;
   if (!conn || !secret) return { status: 404, result: "unknown endpoint" };

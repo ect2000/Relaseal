@@ -1,9 +1,10 @@
 // GitLab (gitlab.com and self-managed). Auth: personal/group/project access token with
 // the read_api scope (Reporter role is enough).
-import { HttpProvider, arr, ciState, date, enc, num, obj, str } from "./base";
+import { HttpProvider, arr, authFrom, ciState, date, enc, num, obj, str } from "./base";
 import type { Fetch } from "./github/provider";
 import type {
   Comparison,
+  Credential,
   NormalizedAsset,
   NormalizedBuild,
   NormalizedCheck,
@@ -67,8 +68,8 @@ function tagAsRelease(t: J, web: string): NormalizedRelease {
 
 export class GitLabProvider extends HttpProvider implements SourceProvider {
   readonly id = "gitlab" as const;
-  constructor(baseUrl: string, token: string | null, fetchImpl: Fetch) {
-    super(`${baseUrl.replace(/\/+$/, "")}/api/v4`, token ? `Bearer ${token}` : null, fetchImpl, "GitLab");
+  constructor(baseUrl: string, cred: Credential, fetchImpl: Fetch) {
+    super(`${baseUrl.replace(/\/+$/, "")}/api/v4`, authFrom(cred, (t) => `Bearer ${t}`), fetchImpl, "GitLab");
   }
 
   private project(ref: RepoRef) {
@@ -81,11 +82,35 @@ export class GitLabProvider extends HttpProvider implements SourceProvider {
   }
 
   async listRepositories(query: string, limit: number) {
-    const q = new URLSearchParams({ per_page: String(Math.min(limit, 100)), order_by: "last_activity_at", simple: "true" });
-    if (query) q.set("search", query);
-    if (this.authHeader) q.set("membership", "true");
-    else q.set("visibility", "public");
-    return (await this.json<J[]>(`/projects?${q}`)).map(normalizeGitLabProject);
+    const out: NormalizedRepository[] = [];
+    const per = Math.min(limit, 100);
+    for (let page = 1; out.length < limit && page <= 50; page++) {
+      const q = new URLSearchParams({ per_page: String(per), page: String(page), order_by: "last_activity_at", simple: "true", archived: "false" });
+      if (query) q.set("search", query);
+      if (this.authenticated) q.set("membership", "true");
+      else q.set("visibility", "public");
+      const rows = await this.json<J[]>(`/projects?${q}`);
+      out.push(...rows.map(normalizeGitLabProject));
+      if (rows.length < per) break;
+    }
+    return out.slice(0, limit);
+  }
+
+  /** Project hook for tag pushes, releases and pipelines (needs the api scope / Maintainer). */
+  async ensureWebhook(ref: RepoRef, url: string, secret: string) {
+    const body = { url, token: secret, push_events: false, tag_push_events: true, releases_events: true, pipeline_events: true, enable_ssl_verification: true };
+    const hooks = await this.json<J[]>(`${this.project(ref)}/hooks?per_page=100`);
+    const existing = hooks.find((h) => h.url === url);
+    if (existing) {
+      await this.send("PUT", `${this.project(ref)}/hooks/${enc(String(existing.id))}`, body);
+      return { id: String(existing.id), created: false };
+    }
+    const h = await this.send("POST", `${this.project(ref)}/hooks`, body);
+    return { id: String(h?.id), created: true };
+  }
+
+  async deleteWebhook(ref: RepoRef, id: string) {
+    await this.send("DELETE", `${this.project(ref)}/hooks/${enc(id)}`, undefined, { allow404: true });
   }
 
   async getRepository(ref: RepoRef) {

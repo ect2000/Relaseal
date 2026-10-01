@@ -6,11 +6,22 @@ import { ActionForm, CopyButton, SubmitButton } from "@/components/app/forms";
 import { listConnections, webhookUrlFor } from "@/server/services/connections";
 import { PROVIDERS, providerMeta } from "@/server/providers/registry";
 import { ConnectProviderForm, RotateSecretForm, type ProviderOption } from "./connect-form";
-import { connectProviderAction, disconnectConnectionAction, rotateWebhookSecretAction, updateConnectionTokenAction } from "./integration-actions";
+import { connectProviderAction, disconnectConnectionAction, discoverySettingsAction, rotateWebhookSecretAction, updateConnectionTokenAction } from "./integration-actions";
+import { oauthApps } from "@/server/oauth/apps";
+import { pendingCounts } from "@/server/services/discovery";
 import { When } from "@/components/app/bits";
 import { changeRoleAction, inviteMemberAction, requireMfaAction, revokeInvitationAction } from "../actions";
 
 export const metadata = { title: "Settings" };
+
+const OAUTH_ERRORS: Record<string, string> = {
+  denied: "The authorization was cancelled in the code host.",
+  forbidden: "Only admins can connect integrations.",
+  not_configured: "One-click connection is not configured for that provider on this deployment.",
+  invalid_org_url: "Enter your Azure DevOps organization URL, e.g. https://dev.azure.com/acme.",
+  authorization_failed: "The code host did not accept the authorization. Try again.",
+  invalid_state: "The authorization expired or was started in another browser. Try again.",
+};
 
 const ROLE_HELP: Record<string, string> = {
   OWNER: "Everything, including owners",
@@ -20,9 +31,9 @@ const ROLE_HELP: Record<string, string> = {
   VIEWER: "Read-only",
 };
 
-export default async function Settings({ params, searchParams }: { params: Promise<{ org: string }>; searchParams: Promise<{ github?: string }> }) {
+export default async function Settings({ params, searchParams }: { params: Promise<{ org: string }>; searchParams: Promise<{ github?: string; oauth_error?: string }> }) {
   const { org: slug } = await params;
-  const { github } = await searchParams;
+  const { github, oauth_error: oauthError } = await searchParams;
   const ctx = await requireOrg(slug);
   const manage = can(ctx.role, "org.manage");
   const [members, connections, invites] = await Promise.all([
@@ -31,6 +42,8 @@ export default async function Settings({ params, searchParams }: { params: Promi
     manage ? listOrgInvitations(ctx.org.id) : Promise.resolve([]),
   ]);
   const appReady = githubAppConfigured();
+  const apps = oauthApps();
+  const pending = await pendingCounts(ctx.org.id);
   const providerOptions: ProviderOption[] = PROVIDERS.map(({ id, label, defaultBaseUrl, baseUrlEditable, baseUrlHint, tokenHelp, webhookHelp }) => ({ id, label, defaultBaseUrl, baseUrlEditable, baseUrlHint, tokenHelp, webhookHelp }));
   return (
     <div className="rs-stack">
@@ -40,7 +53,8 @@ export default async function Settings({ params, searchParams }: { params: Promi
           <p className="rs-sub">{ctx.org.name} · <span className="rs-mono">{slug}</span> · <a className="rs-link" href={`/app/${slug}/settings/developers`}>API &amp; webhooks</a> · <a className="rs-link" href={`/app/${slug}/frameworks`}>Frameworks</a></p>
         </div>
       </div>
-      {github === "connected" && <p className="rs-alert ok">GitHub App installation connected.</p>}
+      {github === "connected" && <p className="rs-alert ok">GitHub App installation connected. <a className="rs-link" href={`/app/${slug}/repositories`}>Import its repositories →</a></p>}
+      {oauthError && <p className="rs-alert error">{OAUTH_ERRORS[oauthError] ?? "The connection could not be completed. Try again."}</p>}
 
       <div className="rs-grid cols-2">
         <section className="rs-card" aria-labelledby="members">
@@ -117,7 +131,35 @@ export default async function Settings({ params, searchParams }: { params: Promi
                   </span>
                   <span className={`rs-chip ${c.status === "active" ? "ok" : "warn"}`}>{c.status}</span>
                 </div>
-                {c.mode === "token" && (
+                {(c.mode === "token" || c.mode === "oauth" || c.mode === "github_app") && (
+                  <div className="rs-row rs-small" style={{ justifyContent: "space-between" }}>
+                    <span className="rs-muted">
+                      {c.autoDiscover ? (c.autoImport ? "Imports new repositories automatically" : "Checks for new repositories every 6 h") : "Discovery paused"}
+                      {c.discoverFilter ? ` · only ${c.discoverFilter}` : ""}
+                    </span>
+                    <a className="rs-link" href={`/app/${slug}/repositories?connection=${c.id}`}>
+                      Repositories{(pending.get(c.id) ?? 0) > 0 ? ` (${pending.get(c.id)} new)` : ""} →
+                    </a>
+                  </div>
+                )}
+                {(c.mode === "token" || c.mode === "oauth" || c.mode === "github_app") && manage && (
+                  <details>
+                    <summary className="rs-small rs-link" style={{ cursor: "pointer" }}>Discovery &amp; webhooks</summary>
+                    <ActionForm action={discoverySettingsAction.bind(null, slug, c.id)} className="rs-form" >
+                      <label className="rs-row rs-small" style={{ gap: 6 }}><input type="checkbox" name="autoDiscover" defaultChecked={c.autoDiscover} /> Look for new repositories every 6 hours</label>
+                      <label className="rs-row rs-small" style={{ gap: 6 }}><input type="checkbox" name="autoImport" defaultChecked={c.autoImport} /> Import new repositories automatically (one product each)</label>
+                      {c.mode !== "github_app" && (
+                        <label className="rs-row rs-small" style={{ gap: 6 }}><input type="checkbox" name="manageWebhooks" defaultChecked={c.manageWebhooks} /> Create webhooks on imported repositories</label>
+                      )}
+                      <label className="rs-field">
+                        <span>Only these groups / workspaces / projects (optional)</span>
+                        <input className="rs-input rs-mono" name="discoverFilter" defaultValue={c.discoverFilter ?? ""} placeholder="acme/platform, acme/firmware" maxLength={500} />
+                      </label>
+                      <div className="rs-row"><SubmitButton className="rs-btn sm" pendingLabel="Saving…">Save</SubmitButton></div>
+                    </ActionForm>
+                  </details>
+                )}
+                {(c.mode === "token" || c.mode === "oauth") && (
                   <>
                     <span className="rs-small rs-muted">Verified <When date={c.lastVerifiedAt} time /></span>
                     {c.lastError && <p className="rs-alert error" style={{ margin: 0 }}>{c.lastError}</p>}
@@ -129,6 +171,9 @@ export default async function Settings({ params, searchParams }: { params: Promi
                       <details>
                         <summary className="rs-small rs-link" style={{ cursor: "pointer" }}>Manage</summary>
                         <div className="rs-stack" style={{ gap: 10, marginTop: 8 }}>
+                          {c.mode === "oauth" ? (
+                            <p className="rs-small rs-muted" style={{ margin: 0 }}>Authorized with OAuth; tokens refresh automatically. To authorize again, use the connect button for this provider.</p>
+                          ) : (
                           <ActionForm action={updateConnectionTokenAction.bind(null, slug, c.id)} resetOnSuccess>
                             <label className="rs-field">
                               <span>Replace token</span>
@@ -136,6 +181,7 @@ export default async function Settings({ params, searchParams }: { params: Promi
                             </label>
                             <div className="rs-row"><SubmitButton className="rs-btn sm" pendingLabel="Verifying…">Update token</SubmitButton></div>
                           </ActionForm>
+                          )}
                           <RotateSecretForm action={rotateWebhookSecretAction.bind(null, slug, c.id)} />
                           <ActionForm action={disconnectConnectionAction.bind(null, slug, c.id)} className="rs-row">
                             <SubmitButton className="rs-btn sm ghost danger" pendingLabel="…">Disconnect</SubmitButton>
@@ -147,9 +193,34 @@ export default async function Settings({ params, searchParams }: { params: Promi
                 )}
               </div>
             ))}
+            {manage && apps.length > 0 && (
+              <div className="rs-card pad rs-stack" style={{ background: "var(--panel2)", gap: 10 }}>
+                <strong className="rs-small" style={{ fontWeight: 600 }}>One-click connect</strong>
+                <p className="rs-small rs-muted" style={{ margin: 0 }}>
+                  Sign in to your code host and approve read access. Relaseal lists your repositories right away so you can import them.
+                </p>
+                {apps.map((a) => (
+                  <form key={a.provider} method="get" action={`/api/integrations/oauth/${a.provider}/start`} className="rs-stack" style={{ gap: 6 }}>
+                    <input type="hidden" name="org" value={slug} />
+                    {a.baseUrl === null && (
+                      <label className="rs-field" style={{ margin: 0 }}>
+                        <span>Azure DevOps organization URL</span>
+                        <input className="rs-input rs-mono" name="org_url" type="url" required placeholder="https://dev.azure.com/your-organization" />
+                      </label>
+                    )}
+                    <div className="rs-row" style={{ justifyContent: "space-between" }}>
+                      <label className="rs-row rs-small" style={{ gap: 6 }} title={a.hooksNote}>
+                        <input type="checkbox" name="hooks" value="1" defaultChecked /> Create webhooks automatically
+                      </label>
+                      <button className="rs-btn primary" type="submit">Connect with {a.label}</button>
+                    </div>
+                  </form>
+                ))}
+              </div>
+            )}
             {manage ? (
               <div className="rs-card pad" style={{ background: "var(--panel2)" }}>
-                <strong className="rs-small" style={{ fontWeight: 600 }}>Connect a code host</strong>
+                <strong className="rs-small" style={{ fontWeight: 600 }}>{apps.length ? "Or connect with an access token" : "Connect a code host"}</strong>
                 <p className="rs-small rs-muted" style={{ margin: "4px 0 10px" }}>
                   GitLab (cloud or self-managed), Bitbucket Cloud and Data Center, Azure DevOps, Gitea/Forgejo and GitHub Enterprise Server. Releases, tags,
                   CI results and artifacts are read with a read-only token; webhooks capture each new release automatically.

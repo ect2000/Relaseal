@@ -3,10 +3,11 @@
 // Build (Read), sent as Basic ":PAT". Repository coordinates: owner = project, name =
 // repository. Tags are releases; Azure Pipelines builds are builds; commit statuses
 // (pipelines, external CI, scanners) are checks.
-import { HttpProvider, arr, ciState, date, enc, num, obj, str } from "./base";
+import { HttpProvider, arr, authFrom, ciState, date, enc, num, obj, str } from "./base";
 import type { Fetch } from "./github/provider";
 import type {
   Comparison,
+  Credential,
   NormalizedBuild,
   NormalizedCheck,
   NormalizedCommit,
@@ -53,8 +54,8 @@ export function azureStatusState(raw: string | null) {
 export class AzureDevOpsProvider extends HttpProvider implements SourceProvider {
   readonly id = "azure_devops" as const;
   private repos = new Map<string, NormalizedRepository>();
-  constructor(baseUrl: string, token: string | null, fetchImpl: Fetch) {
-    super(baseUrl.replace(/\/+$/, ""), token ? `Basic ${Buffer.from(`:${token}`).toString("base64")}` : null, fetchImpl, "Azure DevOps");
+  constructor(baseUrl: string, cred: Credential, fetchImpl: Fetch) {
+    super(baseUrl.replace(/\/+$/, ""), authFrom(cred, (t) => `Basic ${Buffer.from(`:${t}`).toString("base64")}`), fetchImpl, "Azure DevOps");
   }
 
   private git(ref: RepoRef, path = "") {
@@ -80,6 +81,36 @@ export class AzureDevOpsProvider extends HttpProvider implements SourceProvider 
     const rows = arr((await this.json(this.q("/_apis/git/repositories"))).value).map(normalizeAzureRepo);
     const s = query.toLowerCase();
     return rows.filter((r) => !s || r.fullName.toLowerCase().includes(s)).slice(0, limit);
+  }
+
+  /**
+   * Service-hook subscriptions: one git.push per repository (tags) and one shared
+   * build.complete per project. Needs the "Service hooks (read & write)" permission.
+   * The returned id is the git.push subscription; the shared build subscription is kept.
+   */
+  async ensureWebhook(ref: RepoRef, url: string, secret: string) {
+    const raw = await this.json(this.q(this.git(ref)));
+    const projectId = str(obj(raw.project).id) ?? "";
+    const repositoryId = str(raw.id) ?? "";
+    const consumerInputs = { url, httpHeaders: `X-Relaseal-Token:${secret}`, resourceDetailsToSend: "all", messagesToSend: "none", detailedMessagesToSend: "none" };
+    const subs = arr((await this.json(this.q("/_apis/hooks/subscriptions"))).value).filter((x) => obj(x.consumerInputs).url === url);
+    const upsert = async (eventType: string, publisherInputs: Record<string, string>, match: (x: J) => boolean) => {
+      const body = { publisherId: "tfs", eventType, resourceVersion: "1.0", consumerId: "webHooks", consumerActionId: "httpRequest", publisherInputs, consumerInputs };
+      const found = subs.find((x) => x.eventType === eventType && match(obj(x.publisherInputs)));
+      if (found) {
+        await this.send("PUT", this.q(`/_apis/hooks/subscriptions/${enc(String(found.id))}`), body);
+        return { id: String(found.id), created: false };
+      }
+      const created = await this.send("POST", this.q("/_apis/hooks/subscriptions"), body);
+      return { id: String(created?.id), created: true };
+    };
+    const push = await upsert("git.push", { projectId, repository: repositoryId }, (p) => p.repository === repositoryId);
+    await upsert("build.complete", { projectId }, (p) => p.projectId === projectId);
+    return push;
+  }
+
+  async deleteWebhook(_ref: RepoRef, id: string) {
+    await this.send("DELETE", this.q(`/_apis/hooks/subscriptions/${enc(id)}`), undefined, { allow404: true });
   }
 
   async getRepository(ref: RepoRef) {

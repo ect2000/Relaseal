@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { LayoutDashboard, Box, ShieldAlert, ScrollText, Settings, Search, BookCheck, Siren, MessageSquareText } from "lucide-react";
+import { LayoutDashboard, Box, ShieldAlert, ScrollText, Settings, Search, BookCheck, Siren, MessageSquareText, GitBranch } from "lucide-react";
+import { pendingCounts } from "@/server/services/discovery";
 import { Brand } from "@/components/ui";
 import { NavLinks, MenuToggle } from "@/components/app/nav";
 import { requireOrg, userOrganizations } from "@/server/auth/guard";
@@ -8,7 +9,8 @@ import { logout } from "../../(auth)/actions";
 export default async function OrgLayout({ children, params }: { children: React.ReactNode; params: Promise<{ org: string }> }) {
   const { org: slug } = await params;
   const ctx = await requireOrg(slug);
-  const orgs = await userOrganizations(ctx.user.id);
+  const [orgs, pending] = await Promise.all([userOrganizations(ctx.user.id), pendingCounts(ctx.org.id)]);
+  const newRepos = [...pending.values()].reduce((a, b) => a + b, 0);
   const base = `/app/${slug}`;
   return (
     <div className="rs-shell" data-menu="closed">
@@ -32,6 +34,7 @@ export default async function OrgLayout({ children, params }: { children: React.
           items={[
             { href: base, label: "Overview", icon: <LayoutDashboard size={15} />, exact: true },
             { href: `${base}/products`, label: "Products", icon: <Box size={15} /> },
+            { href: `${base}/repositories`, label: "Repositories", icon: <GitBranch size={15} />, badge: newRepos },
             { href: `${base}/vulnerabilities`, label: "Vulnerabilities", icon: <ShieldAlert size={15} /> },
             { href: `${base}/incidents`, label: "Incidents", icon: <Siren size={15} /> },
             { href: `${base}/compliance`, label: "Compliance", icon: <BookCheck size={15} /> },

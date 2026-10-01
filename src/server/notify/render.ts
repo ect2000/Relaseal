@@ -27,6 +27,14 @@ export function render(type: string, p: Payload, orgName: string, base: string):
         subject: `[Relaseal] ${p.reference}: ${p.stage} due ${p.due}`,
         text: `The ${p.stage} for ${p.reference} (${p.reference_article}) is due ${p.due} and has not been recorded as submitted.\n\nOpen the case: ${base}/incidents/${p.incidentId}${footer}`,
       };
+    case "repositories.discovered": {
+      const names = (p.repositories as string[]) ?? [];
+      const count = Number(p.count) || names.length;
+      return {
+        subject: `[Relaseal] ${count} new repositor${count === 1 ? "y" : "ies"} in ${p.connection}`,
+        text: `Relaseal found ${count} repositor${count === 1 ? "y" : "ies"} not tracked yet:\n\n${names.map((n) => `- ${n}`).join("\n")}${count > names.length ? `\n…and ${count - names.length} more` : ""}\n\nImport them with one click: ${base}/repositories${footer}`,
+      };
+    }
     case "support_period.expiring":
       return {
         subject: `[Relaseal] Support period of ${p.product} ends ${p.supportEnd}`,

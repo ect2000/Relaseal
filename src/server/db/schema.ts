@@ -96,7 +96,7 @@ export const providerConnections = rs.table("provider_connections", {
   id: uuid("id").primaryKey().defaultRandom(),
   organizationId: orgId(),
   provider: text("provider").notNull(),
-  mode: text("mode").$type<"public" | "github_app" | "token">().notNull(),
+  mode: text("mode").$type<"public" | "github_app" | "token" | "oauth">().notNull(),
   displayName: text("display_name").notNull(),
   externalAccount: text("external_account"),
   installationId: bigint("installation_id", { mode: "number" }),
@@ -108,6 +108,32 @@ export const providerConnections = rs.table("provider_connections", {
   webhookSecretEnc: text("webhook_secret_enc"),
   lastVerifiedAt: ts("last_verified_at"),
   lastError: text("last_error"),
+  autoDiscover: boolean("auto_discover").notNull().default(true),
+  autoImport: boolean("auto_import").notNull().default(false),
+  manageWebhooks: boolean("manage_webhooks").notNull().default(true),
+  discoverFilter: text("discover_filter"),
+  lastDiscoveredAt: ts("last_discovered_at"),
+  discoverError: text("discover_error"),
+});
+
+export const discoveredRepositories = rs.table("discovered_repositories", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: orgId(),
+  connectionId: uuid("connection_id").notNull(),
+  provider: text("provider").notNull(),
+  externalId: text("external_id").notNull(),
+  owner: text("owner").notNull(),
+  name: text("name").notNull(),
+  fullName: text("full_name").notNull(),
+  htmlUrl: text("html_url"),
+  defaultBranch: text("default_branch"),
+  isPrivate: boolean("is_private").notNull().default(false),
+  status: text("status").$type<"pending" | "imported" | "ignored" | "gone">().notNull().default("pending"),
+  repositoryId: uuid("repository_id"),
+  firstSeenAt: ts("first_seen_at").notNull().defaultNow(),
+  lastSeenAt: ts("last_seen_at").notNull().defaultNow(),
+  decidedBy: uuid("decided_by"),
+  decidedAt: ts("decided_at"),
 });
 
 export const repositories = rs.table("repositories", {

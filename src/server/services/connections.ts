@@ -3,7 +3,7 @@
 // stored, sealed with AES-256-GCM, and never returned to a client.
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { withOrg } from "../db/client";
 import { providerConnections, repositories } from "../db/schema";
 import { appSecret } from "../env";
@@ -15,6 +15,7 @@ import type { Fetch } from "../providers/github/provider";
 import { siteUrl } from "@/lib/site";
 import { audit, ServiceError, type Actor } from "./core";
 import { providerFor } from "./source";
+import { refreshConnectionWebhooks, removeConnectionWebhooks } from "./managed-webhooks";
 
 export interface ConnectionDeps {
   fetchImpl?: Fetch;
@@ -44,7 +45,7 @@ async function verifyToken(provider: ProviderId, baseUrl: string, token: string,
 
 export async function createTokenConnection(
   actor: Actor,
-  input: { provider: string; baseUrl?: string | null; token: string; label?: string | null },
+  input: { provider: string; baseUrl?: string | null; token: string; label?: string | null; manageWebhooks?: boolean },
   deps: ConnectionDeps = {},
 ) {
   const meta = providerMeta(input.provider);
@@ -76,6 +77,7 @@ export async function createTokenConnection(
         credentialsEnc: seal(token, appSecret()),
         webhookSecretEnc: seal(webhookSecret, appSecret()),
         lastVerifiedAt: new Date(),
+        manageWebhooks: input.manageWebhooks ?? true,
         createdBy: actor.userId,
       })
       .returning({ id: providerConnections.id, provider: providerConnections.provider });
@@ -100,6 +102,10 @@ export async function listConnections(orgId: string) {
         lastVerifiedAt: providerConnections.lastVerifiedAt,
         lastError: providerConnections.lastError,
         createdAt: providerConnections.createdAt,
+        autoDiscover: providerConnections.autoDiscover,
+        autoImport: providerConnections.autoImport,
+        manageWebhooks: providerConnections.manageWebhooks,
+        discoverFilter: providerConnections.discoverFilter,
       })
       .from(providerConnections)
       .where(ne(providerConnections.status, "removed"))
@@ -112,7 +118,7 @@ async function loadTokenConnection(orgId: string, id: string) {
     const [c] = await tx
       .select()
       .from(providerConnections)
-      .where(and(eq(providerConnections.id, id), eq(providerConnections.mode, "token"), ne(providerConnections.status, "removed")))
+      .where(and(eq(providerConnections.id, id), inArray(providerConnections.mode, ["token", "oauth"]), ne(providerConnections.status, "removed")))
       .limit(1);
     if (!c) throw new ServiceError("Connection not found.", "not_found");
     return c;
@@ -121,6 +127,7 @@ async function loadTokenConnection(orgId: string, id: string) {
 
 export async function updateConnectionToken(actor: Actor, id: string, rawToken: string, deps: ConnectionDeps = {}) {
   const c = await loadTokenConnection(actor.orgId, id);
+  if (c.mode !== "token") throw new ServiceError("This connection uses OAuth; reconnect it to authorize again.");
   const token = normalizeToken(rawToken);
   const { account } = await verifyToken(c.provider as ProviderId, c.baseUrl!, token, deps);
   await withOrg(actor.orgId, async (tx) => {
@@ -139,16 +146,18 @@ export async function rotateWebhookSecret(actor: Actor, id: string) {
     await tx.update(providerConnections).set({ webhookSecretEnc: seal(secret, appSecret()) }).where(eq(providerConnections.id, id));
     await audit(tx, actor, "integration.webhook_secret_rotated", "provider_connection", id, { provider: c.provider });
   });
+  await refreshConnectionWebhooks(actor, id);
   return { webhookSecret: secret, webhookUrl: webhookUrlFor(c) };
 }
 
 /** Disconnects: stops syncing and webhooks. Evidence already captured is kept. */
 export async function disconnectConnection(actor: Actor, id: string) {
+  await removeConnectionWebhooks(actor.orgId, id).catch(() => 0);
   await withOrg(actor.orgId, async (tx) => {
     const [c] = await tx
       .update(providerConnections)
       .set({ status: "removed", credentialsEnc: null, webhookSecretEnc: null })
-      .where(and(eq(providerConnections.id, id), eq(providerConnections.mode, "token")))
+      .where(and(eq(providerConnections.id, id), inArray(providerConnections.mode, ["token", "oauth"])))
       .returning({ id: providerConnections.id, provider: providerConnections.provider });
     if (!c) throw new ServiceError("Connection not found.", "not_found");
     await tx.update(repositories).set({ status: "disconnected" }).where(eq(repositories.connectionId, id));
@@ -177,7 +186,7 @@ export async function browseRepositories(orgId: string, connectionId: string, qu
 export async function recordCredentialError(orgId: string, connectionId: string, e: unknown) {
   if (!(e instanceof ProviderError) || (e.status !== 401 && e.status !== 403)) return;
   await withOrg(orgId, (tx) =>
-    tx.update(providerConnections).set({ lastError: e.message.slice(0, 300) }).where(and(eq(providerConnections.id, connectionId), eq(providerConnections.mode, "token"))),
+    tx.update(providerConnections).set({ lastError: e.message.slice(0, 300) }).where(and(eq(providerConnections.id, connectionId), inArray(providerConnections.mode, ["token", "oauth"]))),
   );
 }
 

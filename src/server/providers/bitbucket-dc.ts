@@ -2,10 +2,11 @@
 // repository read) as Bearer, or "username:token" as Basic. Tags are releases; build
 // statuses (Bamboo, Jenkins, any CI posting to the build-status API) are builds and checks.
 // Repository coordinates: owner = project key (or ~user), name = repository slug.
-import { HttpProvider, arr, ciState, date, enc, num, obj, str } from "./base";
+import { HttpProvider, arr, authFrom, ciState, date, enc, num, obj, str } from "./base";
 import type { Fetch } from "./github/provider";
 import type {
   Comparison,
+  Credential,
   NormalizedBuild,
   NormalizedCheck,
   NormalizedCommit,
@@ -14,7 +15,7 @@ import type {
   RepoRef,
   SourceProvider,
 } from "./types";
-import { bitbucketAuth } from "./bitbucket";
+import { bitbucketScheme } from "./bitbucket";
 
 type J = Record<string, unknown>;
 
@@ -48,9 +49,9 @@ export function normalizeBitbucketDcCommit(c: J, web: string | null): Normalized
 export class BitbucketDcProvider extends HttpProvider implements SourceProvider {
   readonly id = "bitbucket_dc" as const;
   private readonly base: string;
-  constructor(baseUrl: string, token: string | null, fetchImpl: Fetch) {
+  constructor(baseUrl: string, cred: Credential, fetchImpl: Fetch) {
     const base = baseUrl.replace(/\/+$/, "");
-    super(`${base}/rest`, bitbucketAuth(token), fetchImpl, "Bitbucket Data Center");
+    super(`${base}/rest`, authFrom(cred, bitbucketScheme), fetchImpl, "Bitbucket Data Center");
     this.base = base;
   }
 
@@ -69,9 +70,34 @@ export class BitbucketDcProvider extends HttpProvider implements SourceProvider 
   }
 
   async listRepositories(query: string, limit: number) {
-    const q = new URLSearchParams({ limit: String(Math.min(limit, 100)), permission: "REPO_READ" });
-    if (query) q.set("name", query);
-    return arr((await this.json(`/api/1.0/repos?${q}`)).values).map(normalizeBitbucketDcRepo);
+    const out: NormalizedRepository[] = [];
+    let start = 0;
+    for (let i = 0; out.length < limit && i < 50; i++) {
+      const q = new URLSearchParams({ limit: String(Math.min(limit, 100)), permission: "REPO_READ", start: String(start) });
+      if (query) q.set("name", query);
+      const body = await this.json(`/api/1.0/repos?${q}`);
+      out.push(...arr(body.values).map(normalizeBitbucketDcRepo));
+      if (body.isLastPage !== false || typeof body.nextPageStart !== "number") break;
+      start = body.nextPageStart;
+    }
+    return out.slice(0, limit);
+  }
+
+  /** Repository webhook (needs repository admin). */
+  async ensureWebhook(ref: RepoRef, url: string, secret: string) {
+    const body = { name: "Relaseal", url, active: true, events: ["repo:refs_changed"], configuration: { secret } };
+    const hooks = arr((await this.json(`${this.repo(ref)}/webhooks?limit=100`)).values);
+    const existing = hooks.find((h) => h.url === url);
+    if (existing) {
+      await this.send("PUT", `${this.repo(ref)}/webhooks/${enc(String(existing.id))}`, body);
+      return { id: String(existing.id), created: false };
+    }
+    const h = await this.send("POST", `${this.repo(ref)}/webhooks`, body);
+    return { id: String(h?.id), created: true };
+  }
+
+  async deleteWebhook(ref: RepoRef, id: string) {
+    await this.send("DELETE", `${this.repo(ref)}/webhooks/${enc(id)}`, undefined, { allow404: true });
   }
 
   async getRepository(ref: RepoRef) {

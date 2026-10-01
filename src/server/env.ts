@@ -15,6 +15,18 @@ const schema = z.object({
   GITHUB_APP_CLIENT_SECRET: z.string().optional(),
   GITHUB_WEBHOOK_SECRET: z.string().min(16).optional(),
   GITHUB_PUBLIC_TOKEN: z.string().optional(),
+  // OAuth apps for one-click connections (each provider is enabled when its id+secret are set).
+  GITLAB_OAUTH_CLIENT_ID: z.string().optional(),
+  GITLAB_OAUTH_CLIENT_SECRET: z.string().optional(),
+  GITLAB_OAUTH_URL: z.string().url().default("https://gitlab.com"),
+  BITBUCKET_OAUTH_CLIENT_ID: z.string().optional(),
+  BITBUCKET_OAUTH_CLIENT_SECRET: z.string().optional(),
+  AZURE_OAUTH_CLIENT_ID: z.string().optional(),
+  AZURE_OAUTH_CLIENT_SECRET: z.string().optional(),
+  AZURE_OAUTH_TENANT: z.string().regex(/^[A-Za-z0-9.-]+$/).default("organizations"),
+  GITEA_OAUTH_CLIENT_ID: z.string().optional(),
+  GITEA_OAUTH_CLIENT_SECRET: z.string().optional(),
+  GITEA_OAUTH_URL: z.string().url().default("https://codeberg.org"),
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().optional(),
   AI_PROVIDER: z.enum(["none", "anthropic", "openai"]).default("none"),
@@ -63,4 +75,9 @@ export function appSecret(): string {
   if (s) return s;
   if (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test") return "relaseal-development-secret-do-not-use";
   throw new Error("APP_SECRET is required in production");
+}
+
+/** Test hook: forget the parsed environment after changing process.env. */
+export function resetEnvCache() {
+  cached = undefined;
 }

@@ -138,6 +138,7 @@ export default async function ProductPage({
                     <span className="rs-chip">{r.mode === "public" ? "public read" : r.mode === "github_app" ? "GitHub App" : (providerMeta(r.provider)?.label ?? r.provider)}</span>
                   </div>
                   <span className="rs-small rs-muted">Last sync: <When date={r.lastSyncedAt} time /></span>
+                  <WebhookStatus repo={r} />
                   {r.syncError && <p className="rs-alert error" style={{ margin: 0 }}>{r.syncError}</p>}
                   {write && (
                     <ActionForm action={syncRepositoryAction.bind(null, slug, r.id)} className="rs-row">
@@ -250,4 +251,16 @@ export default async function ProductPage({
       </div>
     </div>
   );
+}
+
+/** Automatic webhook state for repositories connected through a token or OAuth integration. */
+function WebhookStatus({ repo }: { repo: { mode: string; manageWebhooks: boolean; metadata: unknown } }) {
+  if (repo.mode === "github_app") return <span className="rs-small rs-muted">Webhooks: GitHub App (automatic)</span>;
+  if (repo.mode === "public") return null;
+  const w = (repo.metadata as { webhook?: { status: string; error?: string } } | null)?.webhook;
+  if (!repo.manageWebhooks) return <span className="rs-small rs-muted">Webhooks: manual (see Settings → Integrations) · checked every 6 h</span>;
+  if (!w) return <span className="rs-small rs-muted">Webhook: being set up…</span>;
+  if (w.status === "active") return <span className="rs-small"><span className="rs-chip ok">webhook active</span> new releases are captured immediately</span>;
+  if (w.status === "failed") return <p className="rs-alert warn" style={{ margin: 0 }}>{w.error} Until then, releases are checked every 6 hours.</p>;
+  return <span className="rs-small rs-muted">Webhook: {w.status}</span>;
 }

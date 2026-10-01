@@ -7,6 +7,8 @@ import { ServiceError, systemActor } from "../services/core";
 import { providerFor } from "../services/source";
 import { collectRelease, syncRepository } from "../services/sync";
 import { scanRelease } from "../services/scan";
+import { discoverRepositories } from "../services/discovery";
+import { ensureRepositoryWebhook } from "../services/managed-webhooks";
 import { deliverWebhook } from "../services/events";
 import { notifyEvent } from "../notify/email";
 import { claimJobs, completeJob, failJob, type ClaimedJob } from "./queue";
@@ -17,6 +19,10 @@ async function handle(job: ClaimedJob) {
   switch (job.kind) {
     case "repository.sync":
       return syncRepository(actor, p.repositoryId, providerFor);
+    case "repository.webhook":
+      return ensureRepositoryWebhook(job.organization_id, p.repositoryId);
+    case "connection.discover":
+      return discoverRepositories(job.organization_id, p.connectionId);
     case "release.collect":
       return collectRelease(actor, p.releaseId, providerFor);
     case "release.scan":

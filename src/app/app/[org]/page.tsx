@@ -5,13 +5,15 @@ import { withOrg } from "@/server/db/client";
 import { orgOverview } from "@/server/services/queries";
 import { can } from "@/server/domain/roles";
 import { ApprovalChip, Bar, When } from "@/components/app/bits";
+import { pendingCounts } from "@/server/services/discovery";
 
 export const metadata = { title: "Overview" };
 
 export default async function Overview({ params }: { params: Promise<{ org: string }> }) {
   const { org: slug } = await params;
   const ctx = await requireOrg(slug);
-  const o = await withOrg(ctx.org.id, (tx) => orgOverview(tx));
+  const [o, pending] = await Promise.all([withOrg(ctx.org.id, (tx) => orgOverview(tx)), pendingCounts(ctx.org.id)]);
+  const newRepos = [...pending.values()].reduce((a, b) => a + b, 0);
   const base = `/app/${slug}`;
   const avg = o.recent.length ? Math.round(o.recent.reduce((s, r) => s + r.percent, 0) / o.recent.length) : 0;
 
@@ -25,17 +27,27 @@ export default async function Overview({ params }: { params: Promise<{ org: stri
           Release Passport.
         </p>
         <ol className="rs-card pad rs-small" style={{ margin: 0, paddingLeft: 34, lineHeight: 2, listStyle: "decimal" }}>
-          <li>Create the product.</li>
-          <li>Connect its GitHub repository (public repositories work immediately).</li>
+          <li>Create the product — or connect GitLab, Bitbucket, Azure DevOps, Gitea or GitHub in Settings and import your repositories in one click (one product each).</li>
+          <li>Connect its repository (public GitHub repositories work immediately).</li>
           <li>Relaseal discovers releases and captures commit, CI, artifact and check evidence.</li>
           <li>Attach an SBOM; Relaseal correlates vulnerabilities through OSV.</li>
           <li>Review findings, record a risk review, approve — export the passport.</li>
         </ol>
+        {newRepos > 0 && (
+          <p className="rs-alert info" style={{ margin: 0 }}>
+            {newRepos} repositor{newRepos === 1 ? "y is" : "ies are"} ready to import. <Link className="rs-link" href={`${base}/repositories`}>Import them →</Link>
+          </p>
+        )}
         {can(ctx.role, "product.write") && (
-          <p>
+          <p className="rs-row">
             <Link className="rs-btn primary" href={`${base}/products/new`}>
               <Plus size={14} /> Add product
             </Link>
+            {can(ctx.role, "org.manage") && (
+              <Link className="rs-btn" href={`${base}/settings#integrations`}>
+                Connect a code host
+              </Link>
+            )}
           </p>
         )}
       </div>
@@ -64,6 +76,12 @@ export default async function Overview({ params }: { params: Promise<{ org: stri
           <span>Findings awaiting a decision</span>
         </Link>
       </div>
+
+      {newRepos > 0 && (
+        <p className="rs-alert info">
+          {newRepos} new repositor{newRepos === 1 ? "y" : "ies"} found in your integrations. <Link className="rs-link" href={`${base}/repositories`}>Review and import →</Link>
+        </p>
+      )}
 
       {(o.jobs.queued || o.jobs.running) ? (
         <p className="rs-alert info">Collecting evidence in the background: {(o.jobs.queued ?? 0) + (o.jobs.running ?? 0)} job(s) in progress. Refresh in a moment.</p>

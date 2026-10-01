@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useActionState, useState } from "react";
 import { CopyButton, SubmitButton } from "@/components/app/forms";
 import type { ConnectState } from "./integration-actions";
@@ -64,6 +65,10 @@ export function ConnectProviderForm({ action, providers }: { action: (s: Connect
         <input className="rs-input rs-mono" name="token" type="password" required minLength={8} autoComplete="new-password" spellCheck={false} />
         <small>{p.tokenHelp} Read-only access is enough; the token is verified, then stored encrypted.</small>
       </label>
+      <label className="rs-row rs-small" style={{ gap: 6, alignItems: "flex-start" }}>
+        <input type="checkbox" name="manageWebhooks" defaultChecked style={{ marginTop: 3 }} />
+        <span>Create webhooks automatically on imported repositories, so every new release is captured at once. Needs a token that may manage webhooks; otherwise Relaseal falls back to checking every 6 hours and you can add the webhook by hand.</span>
+      </label>
       <label className="rs-field">
         <span>Name (optional)</span>
         <input className="rs-input" name="label" maxLength={80} placeholder={`${p.label} (team or account)`} />
@@ -71,7 +76,19 @@ export function ConnectProviderForm({ action, providers }: { action: (s: Connect
       <div className="rs-row"><SubmitButton className="rs-btn primary" pendingLabel="Verifying…">Connect</SubmitButton></div>
       <div aria-live="polite" className="rs-stack" style={{ gap: 8 }}>
         {state?.message && <p className={`rs-alert ${state.ok ? "ok" : "error"}`} style={{ margin: 0 }}>{state.message}</p>}
-        {done && <WebhookDetails url={state.webhookUrl!} secret={state.webhookSecret!} help={providers.find((x) => x.id === state.provider)?.webhookHelp} />}
+        {state?.ok && state.importUrl && (
+          <p style={{ margin: 0 }}>
+            <Link className="rs-btn primary" href={state.importUrl}>Import repositories →</Link>
+          </p>
+        )}
+        {done && (
+          <details open={!state.manageWebhooks}>
+            <summary className="rs-small rs-link" style={{ cursor: "pointer" }}>{state.manageWebhooks ? "Webhook details (only needed if automatic setup is not permitted)" : "Configure the webhook"}</summary>
+            <div style={{ marginTop: 8 }}>
+              <WebhookDetails url={state.webhookUrl!} secret={state.webhookSecret!} help={providers.find((x) => x.id === state.provider)?.webhookHelp} />
+            </div>
+          </details>
+        )}
       </div>
     </form>
   );

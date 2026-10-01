@@ -6,6 +6,7 @@ import { systemDb } from "@/server/db/client";
 import { drainJobs } from "@/server/jobs/runner";
 import { scheduleRescans } from "@/server/services/github-app";
 import { scheduleDeadlineReminders, scheduleRepositorySyncs, scheduleSupportExpiryEvents } from "@/server/services/lifecycle";
+import { scheduleDiscovery } from "@/server/services/discovery";
 
 export const maxDuration = 60;
 
@@ -23,6 +24,7 @@ export async function GET(req: NextRequest) {
   await scheduleSupportExpiryEvents();
   await scheduleDeadlineReminders();
   const syncs = await scheduleRepositorySyncs();
+  const discoveries = await scheduleDiscovery();
   const processed = await drainJobs(50_000);
-  return NextResponse.json({ ok: true, rescans, syncs, processed });
+  return NextResponse.json({ ok: true, rescans, syncs, discoveries, processed });
 }

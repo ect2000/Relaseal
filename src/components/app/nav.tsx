@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Menu, X } from "lucide-react";
 
-export function NavLinks({ items }: { items: { href: string; label: string; icon: React.ReactNode; exact?: boolean }[] }) {
+export function NavLinks({ items }: { items: { href: string; label: string; icon: React.ReactNode; exact?: boolean; badge?: number }[] }) {
   const path = usePathname();
   return (
     <nav className="rs-nav" aria-label="Workspace">
@@ -14,6 +14,7 @@ export function NavLinks({ items }: { items: { href: string; label: string; icon
           <Link key={i.href} href={i.href} aria-current={active ? "page" : undefined}>
             {i.icon}
             {i.label}
+            {i.badge ? <span className="rs-chip info" style={{ marginLeft: "auto" }} aria-label={`${i.badge} new`}>{i.badge}</span> : null}
           </Link>
         );
       })}

@@ -29,7 +29,48 @@ Settings → Integrations → **Connect a code host**. An admin picks the provid
 
 Live verification (`npx tsx scripts/smoke-providers.ts`, public repositories through the production SSRF-safe client): GitLab `gitlab-org/gitlab-runner`, Bitbucket Cloud `atlassianlabs/atlascode`, Codeberg `forgejo/forgejo` — repository, releases, tag → commit, CI, checks, assets and compare all resolve. **Bitbucket Data Center and Azure DevOps are implemented from the documented REST APIs and covered by contract tests on documented payload shapes, but have not been verified against a live instance**; verify on the first pilot.
 
-Repository picker: product page → *Browse repositories* lists what the connection's token can see (`listRepositories`). Connecting a repository through any integration (GitHub App or token) requires `org.manage`, because those repositories can be private.
+Besides one-click import (below), the product page has *Browse repositories* and accepts a repository URL. Connecting a repository through any integration (GitHub App, token or OAuth) requires `org.manage`, because those repositories can be private.
+
+## Discovery and one-click import
+
+Every GitHub App, token and OAuth connection lists **all repositories it can see** (`listRepositories`, paginated up to 2,000; archived repositories skipped on GitHub) into `discovered_repositories`:
+
+- Right after connecting (inline, up to ~20 s, then in the background), then every 6 hours from the cron (`connection.discover` jobs), or on demand with **Check now**.
+- **Repositories** page (sidebar, with a badge for new ones; also an Overview banner and a `repositories.discovered` email/webhook event): select repositories and **Import selected**, **Import all N new**, or **Import** on a single row. Default: **one product per repository**, named after the repository (`group/name` when the name already exists); or choose an existing product to add them to it.
+- **Ignore** hides a repository from the "New" list (restorable). Repositories that stop being visible become *no longer visible*; if they reappear they are *new* again. Repositories already tracked through the connection are shown as imported.
+- Per connection (Settings → Integrations → *Discovery & webhooks*): pause discovery, **import new repositories automatically** (one product each), and limit discovery to namespaces, e.g. `acme/platform, acme/firmware` (prefix match on whole path segments).
+- Importing requires `org.manage` (integrations can reach private code). Every import is audited.
+
+## Automatic webhooks
+
+When "Create webhooks automatically" is on (default), each imported repository gets a `repository.webhook` job that creates or updates **Relaseal's own webhook** (idempotent: matched by URL, updated in place, e.g. after the secret is rotated) — the customer never pastes URLs or secrets:
+
+| Provider | What is created | Permission needed |
+| --- | --- | --- |
+| GitLab | project hook: tag push, releases, pipelines; secret token | `api` scope, Maintainer |
+| Bitbucket Cloud | repository webhook: push, commit status created/updated; HMAC secret | Webhooks: Read and write, repository admin |
+| Bitbucket Data Center | repository webhook: `repo:refs_changed`; HMAC secret | Repository admin |
+| Azure DevOps | service-hook subscriptions: `git.push` per repository, one shared `build.complete` per project; `X-Relaseal-Token` header | Service hooks (Read & write), project administrator |
+| Gitea / Forgejo | repository hook: create, release, status; HMAC secret | `write:repository`, repository admin |
+| GitHub Enterprise | repository hook: release, create, workflow run, check suite; HMAC secret | `admin:repo_hook` / Webhooks: write |
+| GitHub App (github.com) | not needed — the App delivers webhooks | — |
+
+The state is shown per repository on the product page (`active`, or the exact permission that is missing). A read-only credential still works: Relaseal falls back to the 6-hourly sync and the manual webhook instructions. Webhooks require a public **https** `NEXT_PUBLIC_SITE_URL`. Disconnecting removes the webhooks Relaseal created (best effort) before wiping the credentials.
+
+## One-click OAuth
+
+With an OAuth app registered on the deployment, Settings → Integrations shows **Connect with GitLab / Bitbucket Cloud / Azure DevOps / Gitea**: the admin approves access in the code host and lands on the import list. Tokens are sealed like access tokens and **refreshed automatically** shortly before expiry (under a row lock, so concurrent jobs never spend a rotating refresh token twice). A revoked authorization is shown on the connection ("Reconnect"); reconnecting the same account updates the connection in place.
+
+| Provider | Register at | Callback URL | Settings |
+| --- | --- | --- | --- |
+| GitLab (gitlab.com or one self-managed instance via `GITLAB_OAUTH_URL`) | User/Group settings → Applications (confidential) | `https://<host>/api/integrations/oauth/gitlab/callback` | scopes `read_api`, `read_user`, `api` (api is requested only when the admin opts into automatic webhooks) → `GITLAB_OAUTH_CLIENT_ID/SECRET` |
+| Bitbucket Cloud | Workspace settings → OAuth consumers | `https://<host>/api/integrations/oauth/bitbucket/callback` | private consumer; permissions Account: Read, Repositories: Read, Pipelines: Read, Webhooks: Read and write → `BITBUCKET_OAUTH_CLIENT_ID/SECRET` |
+| Azure DevOps (Services) | Microsoft Entra ID → App registrations (multi-tenant if customers use their own tenants) | `https://<host>/api/integrations/oauth/azure_devops/callback` (Web) | API permission *Azure DevOps → user_impersonation* (delegated); client secret → `AZURE_OAUTH_CLIENT_ID/SECRET`, optional `AZURE_OAUTH_TENANT` (default `organizations`). The admin enters the organization URL when connecting. |
+| Gitea / Forgejo (Codeberg or one instance via `GITEA_OAUTH_URL`) | User settings → Applications → OAuth2 applications (confidential) | `https://<host>/api/integrations/oauth/gitea/callback` | → `GITEA_OAUTH_CLIENT_ID/SECRET` |
+
+Flow security: PKCE (S256) where supported; the `state` is sealed (AES-GCM) and carries the organization, user, provider and PKCE verifier, expires after 10 minutes and must match an HttpOnly nonce cookie set when the flow started (so a callback link cannot be replayed in another browser); the admin's role is re-checked on return; the token's identity is verified against the provider before saving. Self-managed instances that are not configured as the OAuth app's host keep using access tokens.
+
+**Not verified live:** the OAuth flows need registered apps; they are covered by unit/integration tests with simulated token endpoints and an E2E test up to the provider redirect. Register the apps and connect once per provider before relying on them.
 
 ### Webhooks
 

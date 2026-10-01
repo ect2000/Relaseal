@@ -30,6 +30,9 @@ export default defineConfig({
       ALLOW_SIGNUP: "true",
       APP_SECRET: "e2e-only-secret-not-for-production-0123456789",
       GITHUB_PUBLIC_TOKEN: "",
+      // Dummy OAuth app: lets the E2E check the one-click flow up to the provider redirect.
+      GITLAB_OAUTH_CLIENT_ID: "e2e-client",
+      GITLAB_OAUTH_CLIENT_SECRET: "e2e-secret",
     },
   },
   reporter: [["list"], ["html", { open: "never" }]],

@@ -49,11 +49,15 @@ const enc = (ref: string) => ref.split("/").map(encodeURIComponent).join("/");
 
 export class GitHubProvider implements SourceProvider {
   readonly id = "github" as const;
-  /** apiBase: https://api.github.com, or https://<host>/api/v3 for GitHub Enterprise Server. */
+  /**
+   * apiBase: https://api.github.com, or https://<host>/api/v3 for GitHub Enterprise Server.
+   * installation: the token is a GitHub App installation token (lists the installation's repositories).
+   */
   constructor(
     private token: TokenSource,
     private fetchImpl: Fetch = fetch,
     private apiBase: string = GITHUB_API,
+    private installation = false,
   ) {}
 
   async verify() {
@@ -62,9 +66,37 @@ export class GitHubProvider implements SourceProvider {
   }
 
   async listRepositories(query: string, limit: number): Promise<NormalizedRepository[]> {
-    const rows = await this.json<Record<string, unknown>[]>("/user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator,organization_member");
     const q = query.toLowerCase();
-    return rows.map(normalizeRepository).filter((r) => !q || r.fullName.toLowerCase().includes(q)).slice(0, limit);
+    const out: NormalizedRepository[] = [];
+    for (let page = 1; out.length < limit && page <= 30; page++) {
+      const rows = this.installation
+        ? ((await this.json<{ repositories?: Record<string, unknown>[] }>(`/installation/repositories?per_page=100&page=${page}`)).repositories ?? [])
+        : await this.json<Record<string, unknown>[]>(`/user/repos?per_page=100&page=${page}&sort=pushed&affiliation=owner,collaborator,organization_member`);
+      out.push(...rows.filter((r) => r.archived !== true).map(normalizeRepository).filter((r) => !q || r.fullName.toLowerCase().includes(q)));
+      if (rows.length < 100) break;
+    }
+    return out.slice(0, limit);
+  }
+
+  /** Repository webhook (needs admin:repo_hook / Webhooks write). */
+  async ensureWebhook(ref: RepoRef, url: string, secret: string) {
+    const config = { url, content_type: "json", secret, insecure_ssl: "0" };
+    const events = ["release", "create", "workflow_run", "check_suite"];
+    const hooks = await this.json<{ id: number; config?: { url?: string } }[]>(`${repoPath(ref)}/hooks?per_page=100`);
+    const existing = hooks.find((h) => h.config?.url === url);
+    const send = (method: string, path: string, body: unknown) =>
+      this.request(path, { method, body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
+    if (existing) {
+      await send("PATCH", `${repoPath(ref)}/hooks/${existing.id}`, { config, events, active: true });
+      return { id: String(existing.id), created: false };
+    }
+    const h = (await (await send("POST", `${repoPath(ref)}/hooks`, { name: "web", config, events, active: true })).json()) as { id: number };
+    return { id: String(h.id), created: true };
+  }
+
+  async deleteWebhook(ref: RepoRef, id: string) {
+    if (!/^\d+$/.test(id)) return;
+    await this.request(`${repoPath(ref)}/hooks/${id}`, { method: "DELETE", allow404: true });
   }
 
   private async request(path: string, init: RequestInit & { allow404?: boolean } = {}): Promise<Response> {

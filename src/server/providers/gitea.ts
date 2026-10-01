@@ -1,10 +1,11 @@
 // Gitea and Forgejo (Codeberg, self-hosted). Auth: access token with read:repository
 // (and read:user for verification). Gitea/Forgejo Actions and external CI report
 // through commit statuses; statuses that link to an Actions run are grouped into builds.
-import { HttpProvider, arr, ciState, date, enc, num, obj, str } from "./base";
+import { HttpProvider, arr, authFrom, ciState, date, enc, num, obj, str } from "./base";
 import type { Fetch } from "./github/provider";
 import type {
   Comparison,
+  Credential,
   NormalizedBuild,
   NormalizedCheck,
   NormalizedCommit,
@@ -65,9 +66,9 @@ export function normalizeGiteaRelease(r: J): NormalizedRelease {
 export class GiteaProvider extends HttpProvider implements SourceProvider {
   readonly id = "gitea" as const;
   private readonly web: string;
-  constructor(baseUrl: string, token: string | null, fetchImpl: Fetch) {
+  constructor(baseUrl: string, cred: Credential, fetchImpl: Fetch) {
     const base = baseUrl.replace(/\/+$/, "");
-    super(`${base}/api/v1`, token ? `token ${token}` : null, fetchImpl, "Gitea");
+    super(`${base}/api/v1`, authFrom(cred, (t) => `token ${t}`), fetchImpl, "Gitea");
     this.web = base;
   }
 
@@ -81,10 +82,36 @@ export class GiteaProvider extends HttpProvider implements SourceProvider {
   }
 
   async listRepositories(query: string, limit: number) {
-    const q = new URLSearchParams({ limit: String(Math.min(limit, 50)), sort: "updated", order: "desc" });
-    if (query) q.set("q", query);
-    const body = await this.json(`/repos/search?${q}`);
-    return arr(body.data).map(normalizeGiteaRepo);
+    const out: NormalizedRepository[] = [];
+    const per = Math.min(limit, 50);
+    for (let page = 1; out.length < limit && page <= 50; page++) {
+      const q = new URLSearchParams({ limit: String(per), page: String(page), sort: "updated", order: "desc" });
+      if (query) q.set("q", query);
+      // Authenticated: repositories the user can access (owned, collaborations, organizations).
+      const rows = this.authenticated ? arr(await this.json<J[]>(`/user/repos?${q}`)) : arr((await this.json(`/repos/search?${q}`)).data);
+      const filtered = this.authenticated && query ? rows.filter((r) => (str(r.full_name) ?? "").toLowerCase().includes(query.toLowerCase())) : rows;
+      out.push(...filtered.map(normalizeGiteaRepo));
+      if (rows.length < per) break;
+    }
+    return out.slice(0, limit);
+  }
+
+  /** Repository webhook (needs write:repository / repository admin). */
+  async ensureWebhook(ref: RepoRef, url: string, secret: string) {
+    const config = { url, content_type: "json", secret };
+    const events = ["create", "release", "status"];
+    const hooks = await this.json<J[]>(`${this.repo(ref)}/hooks?limit=50`);
+    const existing = hooks.find((h) => obj(h.config).url === url);
+    if (existing) {
+      await this.send("PATCH", `${this.repo(ref)}/hooks/${enc(String(existing.id))}`, { config, events, active: true });
+      return { id: String(existing.id), created: false };
+    }
+    const h = await this.send("POST", `${this.repo(ref)}/hooks`, { type: "gitea", config, events, active: true });
+    return { id: String(h?.id), created: true };
+  }
+
+  async deleteWebhook(ref: RepoRef, id: string) {
+    await this.send("DELETE", `${this.repo(ref)}/hooks/${enc(id)}`, undefined, { allow404: true });
   }
 
   async getRepository(ref: RepoRef) {

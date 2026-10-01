@@ -7,6 +7,7 @@ import {
   artifacts,
   builds,
   checkRuns,
+  discoveredRepositories,
   products,
   providerConnections,
   releases,
@@ -17,7 +18,7 @@ import { classifyCheck } from "../domain/checks";
 import { parseRepoInput } from "../providers/github/provider";
 import { parseRepoRef, providerMeta } from "../providers/registry";
 import { webUrl } from "../providers/base";
-import { ProviderError, type NormalizedAsset, type NormalizedRelease, type ProviderId, type RepoRef, type SourceProvider } from "../providers/types";
+import { ProviderError, type NormalizedAsset, type NormalizedRelease, type NormalizedRepository, type ProviderId, type RepoRef, type SourceProvider } from "../providers/types";
 import { enqueue } from "../jobs/queue";
 import { audit, captureEvidence, ServiceError, type Actor } from "./core";
 import { importSbom, pickSbomAsset } from "./sbom";
@@ -31,7 +32,7 @@ const HASH_DOWNLOAD_LIMIT = 50 * 1024 * 1024;
 const SBOM_DOWNLOAD_LIMIT = 50 * 1024 * 1024;
 // Public (unauthenticated) mode shares GitHub's 60 requests/hour budget, so the initial
 // discovery is kept small; older releases can still be added by tag.
-const SYNC_RELEASE_LIMIT = { public: 5, github_app: 30, token: 30 } as const;
+const SYNC_RELEASE_LIMIT = { public: 5, github_app: 30, token: 30, oauth: 30 } as const;
 
 /** Evidence source labels per provider (GitHub keeps its historical names). */
 export function evidenceSource(provider: string) {
@@ -75,7 +76,7 @@ export async function connectRepository(
     return created;
   });
   let ref: RepoRef | null;
-  if (conn.mode === "token") {
+  if (conn.mode === "token" || conn.mode === "oauth") {
     ref = parseRepoRef(conn.provider as ProviderId, repoInput, conn.baseUrl ?? "");
     if (!ref) throw new ServiceError(`Enter the repository as ${providerMeta(conn.provider)?.repoHint ?? "owner/name"} (on ${conn.baseUrl}).`);
   } else {
@@ -91,8 +92,8 @@ export async function connectRepository(
       throw new ServiceError(
         conn.mode === "public"
           ? "Repository not found. Public mode only reads public repositories; install the GitHub App for private ones."
-          : conn.mode === "token"
-            ? "Repository not found, or not visible to this connection's token."
+          : conn.mode === "token" || conn.mode === "oauth"
+            ? "Repository not found, or not visible to this connection."
             : "Repository not found or not included in the GitHub App installation.",
         "not_found",
       );
@@ -100,31 +101,51 @@ export async function connectRepository(
     throw e;
   }
   if (repo.isPrivate && conn.mode === "public") throw new ServiceError("Private repositories require the GitHub App connection.");
-  return withOrg(actor.orgId, async (tx) => {
-    const [row] = await tx
-      .insert(repositories)
-      .values({
-        organizationId: actor.orgId,
-        productId,
-        connectionId: conn.id,
-        provider: repo.provider,
-        externalId: repo.externalId,
-        owner: repo.owner,
-        name: repo.name,
-        fullName: repo.fullName,
-        defaultBranch: repo.defaultBranch,
-        htmlUrl: webUrl(repo.htmlUrl),
-        isPrivate: repo.isPrivate,
-      })
-      .onConflictDoUpdate({
-        target: [repositories.productId, repositories.provider, repositories.externalId],
-        set: { status: "active", connectionId: conn.id, fullName: repo.fullName, defaultBranch: repo.defaultBranch },
-      })
-      .returning();
-    await audit(tx, actor, "repository.connected", "repository", row.id, { fullName: repo.fullName, mode: conn.mode });
-    await enqueue(tx, actor.orgId, "repository.sync", { repositoryId: row.id }, { dedupeKey: `sync:${row.id}` });
-    return row;
-  });
+  return withOrg(actor.orgId, (tx) => attachRepository(tx, actor, productId, conn, repo));
+}
+
+type Tx = Parameters<Parameters<typeof withOrg>[1]>[0];
+
+/**
+ * Tracks a repository for a product (idempotent), queues the first sync, the managed
+ * webhook when the connection maintains them, and marks it imported in discovery.
+ */
+export async function attachRepository(
+  tx: Tx,
+  actor: Actor,
+  productId: string,
+  conn: { id: string; mode: string; manageWebhooks?: boolean },
+  repo: NormalizedRepository,
+) {
+  const [row] = await tx
+    .insert(repositories)
+    .values({
+      organizationId: actor.orgId,
+      productId,
+      connectionId: conn.id,
+      provider: repo.provider,
+      externalId: repo.externalId,
+      owner: repo.owner,
+      name: repo.name,
+      fullName: repo.fullName,
+      defaultBranch: repo.defaultBranch,
+      htmlUrl: webUrl(repo.htmlUrl),
+      isPrivate: repo.isPrivate,
+    })
+    .onConflictDoUpdate({
+      target: [repositories.productId, repositories.provider, repositories.externalId],
+      set: { status: "active", connectionId: conn.id, fullName: repo.fullName, defaultBranch: repo.defaultBranch },
+    })
+    .returning();
+  await audit(tx, actor, "repository.connected", "repository", row.id, { fullName: repo.fullName, mode: conn.mode });
+  await enqueue(tx, actor.orgId, "repository.sync", { repositoryId: row.id }, { dedupeKey: `sync:${row.id}` });
+  if ((conn.mode === "token" || conn.mode === "oauth") && conn.manageWebhooks !== false)
+    await enqueue(tx, actor.orgId, "repository.webhook", { repositoryId: row.id }, { dedupeKey: `hook:${row.id}` });
+  await tx
+    .update(discoveredRepositories)
+    .set({ status: "imported", repositoryId: row.id, decidedBy: actor.userId, decidedAt: new Date() })
+    .where(and(eq(discoveredRepositories.connectionId, conn.id), eq(discoveredRepositories.externalId, repo.externalId)));
+  return row;
 }
 
 async function loadRepo(orgId: string, repositoryId: string) {
@@ -151,7 +172,7 @@ export async function syncRepository(actor: Actor, repositoryId: string, factory
     await withOrg(actor.orgId, (tx) =>
       tx.update(repositories).set({ syncError: e instanceof ProviderError || e instanceof ServiceError ? e.message.slice(0, 500) : "Sync failed (logged)" }).where(eq(repositories.id, repo.id)),
     );
-    if (conn.mode === "token" && e instanceof ProviderError && (e.status === 401 || e.status === 403))
+    if ((conn.mode === "token" || conn.mode === "oauth") && e instanceof ProviderError && (e.status === 401 || e.status === 403))
       await withOrg(actor.orgId, (tx) => tx.update(providerConnections).set({ lastError: e.message.slice(0, 300) }).where(eq(providerConnections.id, conn.id)));
     throw e;
   }

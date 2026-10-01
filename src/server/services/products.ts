@@ -64,6 +64,8 @@ export async function productRepositories(tx: Tx, productId: string) {
       status: repositories.status,
       mode: providerConnections.mode,
       connection: providerConnections.displayName,
+      metadata: repositories.metadata,
+      manageWebhooks: providerConnections.manageWebhooks,
     })
     .from(repositories)
     .innerJoin(providerConnections, eq(providerConnections.id, repositories.connectionId))

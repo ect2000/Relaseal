@@ -110,7 +110,8 @@ test("signup → org → product → release → SBOM → passport → export", 
 
   // Code-host connectors: SaaS URLs are fixed, private targets are refused server-side.
   await page.goto(`/app/${org}/settings`);
-  await expect(page.getByText("Connect a code host")).toBeVisible();
+  await expect(page.getByText("One-click connect")).toBeVisible();
+  await expect(page.getByText("Or connect with an access token")).toBeVisible();
   await page.getByLabel("Provider").selectOption("bitbucket");
   await expect(page.getByLabel("Server URL")).toHaveValue("https://bitbucket.org");
   await expect(page.getByLabel("Server URL")).toHaveAttribute("readonly", "");
@@ -119,6 +120,26 @@ test("signup → org → product → release → SBOM → passport → export", 
   await page.getByLabel("Access token").fill("glpat-e2e-not-real");
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByText("Private or local addresses are not allowed.")).toBeVisible();
+
+  // One-click OAuth: the start route redirects to GitLab with PKCE and a browser-bound state.
+  await expect(page.getByRole("button", { name: "Connect with GitLab" })).toBeVisible();
+  const start = await page.request.get(`/api/integrations/oauth/gitlab/start?org=${org}&hooks=1`, { maxRedirects: 0 });
+  expect(start.status()).toBe(307);
+  const authorize = new URL(start.headers()["location"]);
+  expect(authorize.origin + authorize.pathname).toBe("https://gitlab.com/oauth/authorize");
+  expect(authorize.searchParams.get("client_id")).toBe("e2e-client");
+  expect(authorize.searchParams.get("scope")).toBe("api read_user");
+  expect(authorize.searchParams.get("code_challenge_method")).toBe("S256");
+  expect(start.headers()["set-cookie"]).toMatch(/rs_oauth=.+HttpOnly/i);
+  // A callback without the matching browser cookie is rejected.
+  const forged = await page.context().browser()!.newContext();
+  const forgedReq = await forged.request.get(`http://localhost:3100/api/integrations/oauth/gitlab/callback?code=x&state=${encodeURIComponent(authorize.searchParams.get("state")!)}`, { maxRedirects: 0 });
+  expect(forgedReq.headers()["location"] ?? "").toMatch(/login|invalid_state/);
+  await forged.close();
+
+  // Repositories page is reachable and explains what to do without integrations.
+  await page.goto(`/app/${org}/repositories`);
+  await expect(page.getByRole("heading", { name: "Repositories", level: 1 })).toBeVisible();
 
   // Unauthenticated access is redirected; foreign org slugs are not found.
   const anon = await page.context().browser()!.newContext();

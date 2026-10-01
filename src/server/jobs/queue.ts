@@ -8,6 +8,8 @@ import { ServiceError } from "../services/core";
 
 export type JobKind =
   | "repository.sync"
+  | "repository.webhook"
+  | "connection.discover"
   | "release.collect"
   | "release.scan"
   | "sbom.import_asset"

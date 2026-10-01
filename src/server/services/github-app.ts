@@ -1,6 +1,6 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { systemDb, withOrg } from "../db/client";
 import { providerConnections, repositories, webhookDeliveries } from "../db/schema";
 import { appSecret, env } from "../env";
@@ -77,7 +77,7 @@ export async function handleGithubWebhook(event: string, deliveryId: string, pay
     .select({ id: repositories.id, org: repositories.organizationId, productId: repositories.productId })
     .from(repositories)
     .innerJoin(providerConnections, eq(providerConnections.id, repositories.connectionId))
-    .where(and(eq(repositories.provider, "github"), eq(repositories.externalId, repoId), eq(repositories.status, "active"), eq(providerConnections.status, "active"), ne(providerConnections.mode, "token")));
+    .where(and(eq(repositories.provider, "github"), eq(repositories.externalId, repoId), eq(repositories.status, "active"), eq(providerConnections.status, "active"), notInArray(providerConnections.mode, ["token", "oauth"])));
   if (!targets.length) return "untracked repository";
 
   if (event === "release" && ["published", "released", "prereleased", "created", "edited"].includes(String(payload.action))) {

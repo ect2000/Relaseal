@@ -6,7 +6,7 @@ import { BitbucketDcProvider } from "./bitbucket-dc";
 import { GiteaProvider } from "./gitea";
 import { GitLabProvider } from "./gitlab";
 import { GITHUB_API, GitHubProvider, type Fetch } from "./github/provider";
-import type { ProviderId, RepoRef, SourceProvider } from "./types";
+import type { Credential, ProviderId, RepoRef, SourceProvider } from "./types";
 
 export interface ProviderMeta {
   id: ProviderId;
@@ -19,6 +19,8 @@ export interface ProviderMeta {
   tokenHelp: string;
   repoHint: string;
   webhookHelp: string;
+  /** What the credential needs so Relaseal can create webhooks itself. */
+  webhookPermission: string;
 }
 
 export const PROVIDERS: ProviderMeta[] = [
@@ -28,9 +30,10 @@ export const PROVIDERS: ProviderMeta[] = [
     defaultBaseUrl: "https://gitlab.com",
     baseUrlEditable: true,
     baseUrlHint: "https://gitlab.com or your self-managed URL, e.g. https://gitlab.acme.com",
-    tokenHelp: "Personal, group or project access token with the read_api scope (Reporter role is enough).",
+    tokenHelp: "Personal, group or project access token with the read_api scope (Reporter role is enough). Use the api scope and Maintainer role if Relaseal should create webhooks for you.",
     repoHint: "group/subgroup/project or its URL",
     webhookHelp: "Project or group → Settings → Webhooks. Paste the URL, put the secret in “Secret token”, and enable Tag push, Releases and Pipeline events.",
+    webhookPermission: "it needs the api scope and the Maintainer role on the project",
   },
   {
     id: "bitbucket",
@@ -38,9 +41,10 @@ export const PROVIDERS: ProviderMeta[] = [
     defaultBaseUrl: "https://bitbucket.org",
     baseUrlEditable: false,
     baseUrlHint: "https://bitbucket.org",
-    tokenHelp: "Workspace, project or repository access token with Repositories: Read and Pipelines: Read. An Atlassian API token can also be entered as email:token.",
+    tokenHelp: "Workspace, project or repository access token with Repositories: Read and Pipelines: Read (add Webhooks: Read and write so Relaseal creates webhooks for you). An Atlassian API token can also be entered as email:token.",
     repoHint: "workspace/repository or its URL",
     webhookHelp: "Repository or workspace → Settings → Webhooks. Paste the URL and the secret, and enable Repository push and Build status updated.",
+    webhookPermission: "it needs Webhooks: Read and write and admin rights on the repository",
   },
   {
     id: "bitbucket_dc",
@@ -48,9 +52,10 @@ export const PROVIDERS: ProviderMeta[] = [
     defaultBaseUrl: null,
     baseUrlEditable: true,
     baseUrlHint: "Your server URL, e.g. https://bitbucket.acme.com",
-    tokenHelp: "HTTP access token (project or repository) with Repository read. A personal token can also be entered as username:token.",
+    tokenHelp: "HTTP access token (project or repository) with Repository read, or Repository admin so Relaseal creates webhooks for you. A personal token can also be entered as username:token.",
     repoHint: "PROJECT/repository or its URL",
     webhookHelp: "Repository → Settings → Webhooks. Paste the URL and the secret, and enable Repository: Push (tags).",
+    webhookPermission: "it needs Repository admin permission",
   },
   {
     id: "azure_devops",
@@ -58,9 +63,10 @@ export const PROVIDERS: ProviderMeta[] = [
     defaultBaseUrl: null,
     baseUrlEditable: true,
     baseUrlHint: "https://dev.azure.com/your-organization, or https://server/your-collection for Azure DevOps Server",
-    tokenHelp: "Personal access token with Code (Read) and Build (Read).",
+    tokenHelp: "Personal access token with Code (Read) and Build (Read); add Service hooks (Read & write) so Relaseal creates webhooks for you.",
     repoHint: "project/repository or its URL",
     webhookHelp: "Project settings → Service hooks → Web Hooks. Use Code pushed and Build completed, paste the URL, and add the HTTP header X-Relaseal-Token: <secret>.",
+    webhookPermission: "it needs Service hooks (Read & write) and project administrator rights",
   },
   {
     id: "gitea",
@@ -68,9 +74,10 @@ export const PROVIDERS: ProviderMeta[] = [
     defaultBaseUrl: "https://codeberg.org",
     baseUrlEditable: true,
     baseUrlHint: "https://codeberg.org or your Gitea/Forgejo URL",
-    tokenHelp: "Access token with read:repository and read:user.",
+    tokenHelp: "Access token with read:repository and read:user (write:repository so Relaseal creates webhooks for you).",
     repoHint: "owner/repository or its URL",
     webhookHelp: "Repository → Settings → Webhooks → Gitea/Forgejo. Paste the URL and the secret, and enable Create, Release and Status events.",
+    webhookPermission: "it needs write:repository and admin rights on the repository",
   },
   {
     id: "github",
@@ -78,9 +85,10 @@ export const PROVIDERS: ProviderMeta[] = [
     defaultBaseUrl: null,
     baseUrlEditable: true,
     baseUrlHint: "Your server URL, e.g. https://github.acme.com (for github.com, use the GitHub App)",
-    tokenHelp: "Fine-grained or classic token with read access to contents, metadata, actions and checks.",
+    tokenHelp: "Fine-grained or classic token with read access to contents, metadata, actions and checks (plus Webhooks: write / admin:repo_hook so Relaseal creates webhooks for you).",
     repoHint: "owner/repository or its URL",
     webhookHelp: "Repository → Settings → Webhooks. Content type application/json, paste the URL and the secret, and select Releases, Branch or tag creation and Workflow runs.",
+    webhookPermission: "it needs Webhooks: write (fine-grained) or admin:repo_hook (classic)",
   },
 ];
 
@@ -159,20 +167,20 @@ export function githubApiBase(baseUrl: string) {
   return u.hostname === "github.com" ? GITHUB_API : `${u.origin}${u.pathname.replace(/\/+$/, "")}/api/v3`;
 }
 
-/** Builds a client for a token connection. */
-export function createProvider(provider: ProviderId, baseUrl: string, token: string | null, fetchImpl: Fetch): SourceProvider {
+/** Builds a client for a token or OAuth connection. */
+export function createProvider(provider: ProviderId, baseUrl: string, cred: Credential, fetchImpl: Fetch): SourceProvider {
   switch (provider) {
     case "gitlab":
-      return new GitLabProvider(baseUrl, token, fetchImpl);
+      return new GitLabProvider(baseUrl, cred, fetchImpl);
     case "bitbucket":
-      return new BitbucketProvider(token, fetchImpl);
+      return new BitbucketProvider(cred, fetchImpl);
     case "bitbucket_dc":
-      return new BitbucketDcProvider(baseUrl, token, fetchImpl);
+      return new BitbucketDcProvider(baseUrl, cred, fetchImpl);
     case "azure_devops":
-      return new AzureDevOpsProvider(baseUrl, token, fetchImpl);
+      return new AzureDevOpsProvider(baseUrl, cred, fetchImpl);
     case "gitea":
-      return new GiteaProvider(baseUrl, token, fetchImpl);
+      return new GiteaProvider(baseUrl, cred, fetchImpl);
     case "github":
-      return new GitHubProvider(async () => token, fetchImpl, githubApiBase(baseUrl));
+      return new GitHubProvider(async () => (cred === null ? null : typeof cred === "string" ? cred : cred.bearer()), fetchImpl, githubApiBase(baseUrl));
   }
 }

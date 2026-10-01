@@ -29,7 +29,8 @@ npm run build && E2E_DATABASE_URL=postgres://relaseal@localhost:54329/relaseal_e
 3. **Secrets.** `APP_SECRET` (32+ random chars; also encrypts provider tokens, TOTP and webhook secrets — rotating it requires re-entering provider tokens and re-enrolling 2FA), `CRON_SECRET` (Vercel sends it as `Authorization: Bearer`), `ALLOW_SIGNUP=false` for invitation-only pilots.
 4. **GitHub App** (optional but needed for private repos): create an App with the permissions and URLs in `PROVIDERS.md`, then set `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_WEBHOOK_SECRET`.
 5. **Cron.** `vercel.json` schedules `/api/cron/jobs` daily (Hobby limit). On Pro, change to `*/5 * * * *` for faster retries and the 6-hourly repository sync fallback; normal processing already happens immediately via `after()` and webhooks.
-   GitLab, Bitbucket, Azure DevOps, Gitea/Forgejo and GitHub Enterprise need no server configuration: admins connect them in Settings → Integrations (see `PROVIDERS.md`). The deployment must be reachable from the code host for webhooks (`/api/webhooks/{provider}/{connection}`).
+   Optional one-click OAuth: register an OAuth app per provider and set `GITLAB_OAUTH_*`, `BITBUCKET_OAUTH_*`, `AZURE_OAUTH_*`, `GITEA_OAUTH_*` (`PROVIDERS.md` → One-click OAuth).
+   GitLab, Bitbucket, Azure DevOps, Gitea/Forgejo and GitHub Enterprise otherwise need no server configuration: admins connect them in Settings → Integrations (see `PROVIDERS.md`). The deployment must be reachable from the code host for webhooks (`/api/webhooks/{provider}/{connection}`).
    Self-hosted with a Git server on a private network (e.g. Bitbucket Data Center at `10.x`): set `ALLOW_PRIVATE_PROVIDER_HOSTS=true`. Leave it `false` on any multi-tenant deployment — it disables the SSRF protection for provider URLs.
 6. Deploy, sign up the operator account, create the organization, then set `ALLOW_SIGNUP=false` if desired.
 
@@ -49,6 +50,8 @@ See `.env.example` — every variable is documented there. Missing optional inte
 | GitHub App variables | Only public repositories; Settings shows "not configured" |
 | `GITHUB_PUBLIC_TOKEN` | Public mode limited to 60 GitHub API requests/hour per server IP |
 | `ALLOW_PRIVATE_PROVIDER_HOSTS` | (default) Code hosts on private/internal addresses are refused |
+| `*_OAUTH_CLIENT_ID/SECRET` | No "Connect with …" buttons; admins connect with access tokens (same features) |
+| public https `NEXT_PUBLIC_SITE_URL` | Webhooks cannot be created or delivered; releases are picked up by the 6-hourly sync |
 | `CRON_SECRET` | `/api/cron/jobs` returns 401; jobs still run via `after()` |
 | `AI_PROVIDER` | Assistant answers deterministically; AI drafts hidden |
 | `RESEND_API_KEY` / `EMAIL_FROM` | No email notifications (webhooks still work) |

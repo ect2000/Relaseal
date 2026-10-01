@@ -101,11 +101,23 @@ export interface ArtifactProvider {
 }
 
 export interface SourceProvider extends RepositoryProvider, CIProvider, ArtifactProvider {
-  /** Repositories visible to the connection (for the repository picker). */
+  /** Repositories visible to the connection (picker and discovery; paginates up to `limit`). */
   listRepositories?(query: string, limit: number): Promise<NormalizedRepository[]>;
   /** Checks the credentials; returns the account they belong to. */
   verify?(): Promise<{ account: string | null }>;
+  /** Creates or updates Relaseal's webhook on a repository (idempotent by URL). */
+  ensureWebhook?(ref: RepoRef, url: string, secret: string): Promise<{ id: string; created: boolean }>;
+  /** Removes a webhook created by ensureWebhook; missing hooks are not an error. */
+  deleteWebhook?(ref: RepoRef, id: string): Promise<void>;
 }
+
+/** An OAuth access token, refreshed on demand. */
+export interface OAuthCredential {
+  bearer(): Promise<string>;
+}
+
+/** A personal/access token, an OAuth credential, or nothing (public access). */
+export type Credential = string | OAuthCredential | null;
 
 export interface VulnerabilityQuery {
   purl: string | null;

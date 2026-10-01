@@ -1,10 +1,11 @@
 // Bitbucket Cloud. Auth: workspace/project/repository access token (Bearer) with
 // repository:read and pipeline:read, or an Atlassian API token as "email:token" (Basic).
 // Bitbucket has no release objects: tags are releases, repository Downloads are assets.
-import { HttpProvider, arr, ciState, date, enc, num, obj, str } from "./base";
+import { HttpProvider, arr, authFrom, ciState, date, enc, num, obj, str } from "./base";
 import type { Fetch } from "./github/provider";
 import type {
   Comparison,
+  Credential,
   NormalizedAsset,
   NormalizedBuild,
   NormalizedCheck,
@@ -17,10 +18,12 @@ import type {
 
 type J = Record<string, unknown>;
 
-export function bitbucketAuth(token: string | null) {
-  if (!token) return null;
+/** Access tokens are Bearer; "email:api_token" or "user:password" pairs are Basic. */
+export function bitbucketScheme(token: string) {
   return token.includes(":") ? `Basic ${Buffer.from(token).toString("base64")}` : `Bearer ${token}`;
 }
+
+export const BITBUCKET_HOOK_EVENTS = ["repo:push", "repo:commit_status_created", "repo:commit_status_updated"];
 
 export function normalizeBitbucketRepo(r: J): NormalizedRepository {
   const full = str(r.full_name) ?? "";
@@ -50,8 +53,8 @@ export function normalizeBitbucketCommit(c: J): NormalizedCommit {
 
 export class BitbucketProvider extends HttpProvider implements SourceProvider {
   readonly id = "bitbucket" as const;
-  constructor(token: string | null, fetchImpl: Fetch, apiBase = "https://api.bitbucket.org/2.0") {
-    super(apiBase, bitbucketAuth(token), fetchImpl, "Bitbucket");
+  constructor(cred: Credential, fetchImpl: Fetch, apiBase = "https://api.bitbucket.org/2.0") {
+    super(apiBase, authFrom(cred, bitbucketScheme), fetchImpl, "Bitbucket");
   }
 
   private repo(ref: RepoRef) {
@@ -73,7 +76,31 @@ export class BitbucketProvider extends HttpProvider implements SourceProvider {
   async listRepositories(query: string, limit: number) {
     const q = new URLSearchParams({ role: "member", pagelen: String(Math.min(limit, 100)), sort: "-updated_on" });
     if (query) q.set("q", `name ~ "${query.replace(/["\\]/g, "")}"`);
-    return arr((await this.json(`/repositories?${q}`)).values).map(normalizeBitbucketRepo);
+    const out: NormalizedRepository[] = [];
+    let next: string | null = `/repositories?${q}`;
+    for (let i = 0; next && out.length < limit && i < 50; i++) {
+      const body: J = await this.json(next);
+      out.push(...arr(body.values).map(normalizeBitbucketRepo));
+      next = str(body.next); // absolute URL on the API origin; request() enforces that
+    }
+    return out.slice(0, limit);
+  }
+
+  /** Repository webhook (needs Webhooks: Read and write). */
+  async ensureWebhook(ref: RepoRef, url: string, secret: string) {
+    const body = { description: "Relaseal release evidence", url, active: true, secret, events: BITBUCKET_HOOK_EVENTS };
+    const hooks = arr((await this.json(`${this.repo(ref)}/hooks?pagelen=100`)).values);
+    const existing = hooks.find((h) => h.url === url);
+    if (existing) {
+      await this.send("PUT", `${this.repo(ref)}/hooks/${enc(String(existing.uuid))}`, body);
+      return { id: String(existing.uuid), created: false };
+    }
+    const h = await this.send("POST", `${this.repo(ref)}/hooks`, body);
+    return { id: String(h?.uuid), created: true };
+  }
+
+  async deleteWebhook(ref: RepoRef, id: string) {
+    await this.send("DELETE", `${this.repo(ref)}/hooks/${enc(id)}`, undefined, { allow404: true });
   }
 
   async getRepository(ref: RepoRef) {
