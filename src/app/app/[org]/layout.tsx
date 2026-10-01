@@ -41,7 +41,7 @@ export default async function OrgLayout({ children, params }: { children: React.
           ]}
         />
         <div className="rs-side-foot">
-          <span title={ctx.user.email}>{ctx.user.name}</span>
+          <Link href={`/app/account?org=${slug}`} className="rs-link" title={ctx.user.email}>{ctx.user.name}</Link>
           <Link href="/app?new=1" className="rs-link rs-small">New organization</Link>
           <form action={logout}>
             <button type="submit">Sign out</button>

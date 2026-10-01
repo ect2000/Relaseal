@@ -9,7 +9,7 @@ import { currentUser, type SessionUser } from "./session";
 
 export interface OrgContext {
   user: SessionUser;
-  org: { id: string; slug: string; name: string };
+  org: { id: string; slug: string; name: string; requireMfa?: boolean };
   role: Role;
 }
 
@@ -34,13 +34,14 @@ export const requireOrg = cache(async (slug: string): Promise<OrgContext> => {
   const user = await requireUser();
   if (!/^[a-z0-9-]{3,48}$/.test(slug)) notFound();
   const [row] = await systemDb()
-    .select({ id: organizations.id, slug: organizations.slug, name: organizations.name, role: memberships.role })
+    .select({ id: organizations.id, slug: organizations.slug, name: organizations.name, role: memberships.role, requireMfa: organizations.requireMfa })
     .from(organizations)
     .innerJoin(memberships, and(eq(memberships.organizationId, organizations.id), eq(memberships.userId, user.id)))
     .where(eq(organizations.slug, slug))
     .limit(1);
   if (!row) notFound();
-  return { user, org: { id: row.id, slug: row.slug, name: row.name }, role: row.role };
+  if (row.requireMfa && !user.mfa) redirect(`/app/account?mfa=required&org=${encodeURIComponent(row.slug)}`);
+  return { user, org: { id: row.id, slug: row.slug, name: row.name, requireMfa: row.requireMfa }, role: row.role };
 });
 
 export function assertCan(ctx: OrgContext, permission: Permission) {

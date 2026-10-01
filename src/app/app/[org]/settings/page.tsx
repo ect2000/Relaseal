@@ -6,7 +6,7 @@ import { can, ROLES } from "@/server/domain/roles";
 import { env, githubAppConfigured } from "@/server/env";
 import { ActionForm, SubmitButton } from "@/components/app/forms";
 import { When } from "@/components/app/bits";
-import { changeRoleAction, inviteMemberAction, revokeInvitationAction } from "../actions";
+import { changeRoleAction, inviteMemberAction, requireMfaAction, revokeInvitationAction } from "../actions";
 
 export const metadata = { title: "Settings" };
 
@@ -47,7 +47,7 @@ export default async function Settings({ params, searchParams }: { params: Promi
             <tbody>
               {members.map((m) => (
                 <tr key={m.userId}>
-                  <td data-label="Name">{m.name}<div className="rs-small rs-muted">{m.email}</div></td>
+                  <td data-label="Name">{m.name} {m.mfa ? <span className="rs-chip ok">2FA</span> : <span className="rs-chip">no 2FA</span>}<div className="rs-small rs-muted">{m.email}</div></td>
                   <td data-label="Role">
                     {manage && m.userId !== ctx.user.id ? (
                       <ActionForm action={changeRoleAction.bind(null, slug, m.userId)} className="rs-row">
@@ -132,6 +132,19 @@ export default async function Settings({ params, searchParams }: { params: Promi
           </div>
         </section>
       </div>
+      <section className="rs-card pad">
+        <h2 className="rs-h2">Security policy</h2>
+        <div className="rs-row" style={{ justifyContent: "space-between" }}>
+          <span className="rs-small">
+            Two-factor authentication is <strong>{ctx.org.requireMfa ? "required" : "optional"}</strong> for members of this organization.
+          </span>
+          {manage && (
+            <ActionForm action={requireMfaAction.bind(null, slug, !ctx.org.requireMfa)} className="rs-row">
+              <SubmitButton className="rs-btn sm" pendingLabel="…">{ctx.org.requireMfa ? "Make optional" : "Require 2FA"}</SubmitButton>
+            </ActionForm>
+          )}
+        </div>
+      </section>
       <section className="rs-card pad">
         <h2 className="rs-h2">Data handling</h2>
         <ul className="rs-small rs-muted" style={{ margin: 0, paddingLeft: 18 }}>

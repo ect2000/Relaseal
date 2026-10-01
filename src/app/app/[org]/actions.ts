@@ -12,7 +12,7 @@ import { providerFor } from "@/server/services/source";
 import { importSbom } from "@/server/services/sbom";
 import { enqueue } from "@/server/jobs/queue";
 import { recordDecision, recordRiskReview, approveRelease, attachDocument } from "@/server/services/governance";
-import { changeMemberRole, inviteMember, revokeInvitation } from "@/server/services/orgs";
+import { changeMemberRole, inviteMember, revokeInvitation, setRequireMfa } from "@/server/services/orgs";
 import { ServiceError } from "@/server/services/core";
 import type { ActionState } from "@/components/app/forms";
 import type { Role } from "@/server/db/schema";
@@ -177,6 +177,13 @@ export async function inviteMemberAction(slug: string, _: ActionState, data: For
   return run(slug, "org.manage", async (_ctx, actor) => {
     await inviteMember(actor, text(data, "email", 254), text(data, "role", 16) as Role);
     return "Invitation created. It appears for that person after they sign in with this email.";
+  });
+}
+
+export async function requireMfaAction(slug: string, value: boolean, _: ActionState, _d: FormData) {
+  return run(slug, "org.manage", async (ctx, actor) => {
+    await setRequireMfa(actor, ctx.user.mfa, value);
+    return value ? "Two-factor authentication is now required for all members." : "Two-factor authentication is optional.";
   });
 }
 

@@ -23,6 +23,7 @@ export const organizations = rs.table("organizations", {
   slug: text("slug").notNull(),
   name: text("name").notNull(),
   createdAt: ts("created_at").notNull().defaultNow(),
+  requireMfa: boolean("require_mfa").notNull().default(false),
 });
 
 export const users = rs.table("users", {
@@ -33,6 +34,11 @@ export const users = rs.table("users", {
   passwordHash: text("password_hash").notNull(),
   createdAt: ts("created_at").notNull().defaultNow(),
   disabledAt: ts("disabled_at"),
+  totpSecretEnc: text("totp_secret_enc"),
+  totpPendingEnc: text("totp_pending_enc"),
+  totpEnabledAt: ts("totp_enabled_at"),
+  totpLastStep: bigint("totp_last_step", { mode: "number" }),
+  recoveryCodeHashes: text("recovery_code_hashes").array().notNull().default([]),
 });
 
 export const sessions = rs.table("sessions", {
@@ -58,6 +64,7 @@ export const memberships = rs.table(
     userId: uuid("user_id").notNull(),
     role: text("role").$type<Role>().notNull(),
     createdAt: ts("created_at").notNull().defaultNow(),
+    notifyEmail: boolean("notify_email").notNull().default(true),
   },
   (t) => [primaryKey({ columns: [t.organizationId, t.userId] })],
 );

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Brand } from "@/components/ui";
 import { ActionForm, SubmitButton } from "@/components/app/forms";
 import { login, signup } from "./actions";
+import { LoginForm } from "./login-form";
 import { env, productConfigured } from "@/server/env";
 import "../app/product.css";
 
@@ -25,18 +26,7 @@ export function LoginPage({ next }: { next?: string }) {
         {!configured ? (
           <NotConfigured />
         ) : (
-          <ActionForm action={login}>
-            <input type="hidden" name="next" value={next ?? "/app"} />
-            <label className="rs-field">
-              <span>Email</span>
-              <input className="rs-input" type="email" name="email" autoComplete="email" required />
-            </label>
-            <label className="rs-field">
-              <span>Password</span>
-              <input className="rs-input" type="password" name="password" autoComplete="current-password" required />
-            </label>
-            <SubmitButton pendingLabel="Signing in…">Sign in</SubmitButton>
-          </ActionForm>
+          <LoginForm action={login} next={next ?? "/app"} />
         )}
         {configured && env().ALLOW_SIGNUP === "true" && (
           <p className="rs-sub rs-small" style={{ marginTop: 18 }}>

@@ -88,6 +88,26 @@ test("signup → org → product → release → SBOM → passport → export", 
   const list = await (await page.request.get("/api/v1/products/northstar-agent/releases", { headers })).json();
   expect(list.total).toBe(2);
 
+  // Two-factor authentication: enroll, sign out, sign in with a TOTP code.
+  await page.goto("/app/account");
+  await page.getByRole("button", { name: "Set up two-factor authentication" }).click();
+  const secret = (await page.locator("code").first().textContent())!.trim();
+  const { hotp } = await import("../../src/server/auth/totp");
+  await page.getByLabel("6-digit code").fill(hotp(secret, Math.floor(Date.now() / 30_000)));
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByText(/recovery codes/)).toBeVisible();
+  await page.goto(`/app/${org}`);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.waitForURL(/\/login/);
+  await page.getByLabel("Email").fill(TEST_USER.email);
+  await page.getByLabel("Password").fill(TEST_USER.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByLabel("Authentication code")).toBeVisible();
+  await expect(page.getByLabel("Email")).toHaveValue(TEST_USER.email);
+  await page.getByLabel("Authentication code").fill(hotp(secret, Math.floor(Date.now() / 30_000) + 1));
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL(/\/app\//);
+
   // Unauthenticated access is redirected; foreign org slugs are not found.
   const anon = await page.context().browser()!.newContext();
   const anonPage = await anon.newPage();

@@ -9,6 +9,9 @@ import { hashPassword, verifyPassword, passwordProblem, DUMMY_HASH } from "@/ser
 import { clientIp, createSession, destroySession, withinRateLimit } from "@/server/auth/session";
 import type { ActionState } from "@/components/app/forms";
 import { log } from "@/server/log";
+import { verifySecondFactor } from "@/server/auth/mfa";
+
+export type LoginState = (ActionState & { mfa?: boolean }) | null;
 
 /** Only same-site app paths are accepted as post-login destinations. */
 function safeNext(raw: FormDataEntryValue | null): string {
@@ -43,7 +46,7 @@ export async function signup(_: ActionState, data: FormData): Promise<ActionStat
   redirect("/app");
 }
 
-export async function login(_: ActionState, data: FormData): Promise<ActionState> {
+export async function login(_: LoginState, data: FormData): Promise<LoginState> {
   if (!productConfigured()) return { ok: false, message: "The product workspace is not configured on this deployment." };
   const email = String(data.get("email") ?? "").trim().toLowerCase().slice(0, 254);
   const password = String(data.get("password") ?? "").slice(0, 256);
@@ -52,7 +55,7 @@ export async function login(_: ActionState, data: FormData): Promise<ActionState
   if (!(await withinRateLimit(`login-ip:${ip}`, 30, 900)) || !(await withinRateLimit(`login-email:${email}:${ip}`, 10, 900)))
     return { ok: false, message: "Too many sign-in attempts. Wait 15 minutes and try again." };
   const [user] = await systemDb()
-    .select({ id: users.id, hash: users.passwordHash, disabled: users.disabledAt })
+    .select({ id: users.id, hash: users.passwordHash, disabled: users.disabledAt, mfaAt: users.totpEnabledAt })
     .from(users)
     .where(eq(users.emailNormalized, email))
     .limit(1);
@@ -60,6 +63,14 @@ export async function login(_: ActionState, data: FormData): Promise<ActionState
   if (!user || !ok || user.disabled) {
     log.warn("auth.login_failed", { reason: !user ? "unknown_user" : user.disabled ? "disabled" : "bad_password" });
     return { ok: false, message: "Email or password is incorrect." };
+  }
+  if (user.mfaAt) {
+    const code = String(data.get("code") ?? "").trim().slice(0, 20);
+    if (!code) return { ok: false, mfa: true, message: "Enter the code from your authenticator app (or a recovery code)." };
+    if (!(await verifySecondFactor(user.id, code))) {
+      log.warn("auth.login_failed", { reason: "bad_second_factor" });
+      return { ok: false, mfa: true, message: "That code is not valid." };
+    }
   }
   await createSession(user.id);
   redirect(safeNext(data.get("next")));

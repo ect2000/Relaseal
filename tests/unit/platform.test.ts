@@ -30,3 +30,22 @@ test("secret box round-trips and detects tampering / wrong key", () => {
   parts[2] = parts[2].slice(0, -2) + (parts[2].endsWith("A") ? "BB" : "AA");
   assert.throws(() => open(parts.join("."), "k".repeat(32)));
 });
+
+test("TOTP matches RFC 6238 test vectors and rejects replays", async () => {
+  const { hotp, verifyTotp, base32Encode, base32Decode, newRecoveryCodes, hashRecoveryCode } = await import("../../src/server/auth/totp");
+  const secret = base32Encode(Buffer.from("12345678901234567890"));
+  assert.equal(base32Decode(secret).toString(), "12345678901234567890");
+  // RFC 6238 Appendix B (SHA1), truncated to 6 digits.
+  assert.equal(hotp(secret, Math.floor(59 / 30)), "287082");
+  assert.equal(hotp(secret, Math.floor(1111111109 / 30)), "081804");
+  assert.equal(hotp(secret, Math.floor(1234567890 / 30)), "005924");
+  const now = 1234567890 * 1000;
+  const step = verifyTotp(secret, "005924", now);
+  assert.equal(step, Math.floor(1234567890 / 30));
+  assert.equal(verifyTotp(secret, "005924", now, step), null, "same step cannot be reused");
+  assert.equal(verifyTotp(secret, "000000", now), null);
+  assert.equal(verifyTotp(secret, "12345", now), null);
+  const { codes, hashes } = newRecoveryCodes();
+  assert.equal(new Set(codes).size, 10);
+  assert.equal(hashRecoveryCode(codes[0].toUpperCase()), hashes[0]);
+});

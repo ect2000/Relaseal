@@ -4,11 +4,14 @@ import { invitations, memberships, organizations, users, type Role } from "../db
 import { audit, ServiceError, slugify, type Actor } from "./core";
 import { ROLES } from "../domain/roles";
 
+/** Slugs that collide with static routes under /app. */
+const RESERVED_SLUGS = new Set(["account", "new", "api", "admin", "settings", "login", "signup"]);
+
 export async function createOrganization(userId: string, name: string, db: Db = systemDb()) {
   const clean = name.trim();
   if (clean.length < 2 || clean.length > 120) throw new ServiceError("Organization name must be 2–120 characters.");
   let base = slugify(clean, 40);
-  if (base.length < 3) base = `org-${base}`.slice(0, 40);
+  if (base.length < 3 || RESERVED_SLUGS.has(base)) base = `org-${base}`.slice(0, 40);
   return db.transaction(async (tx) => {
     let slug = base;
     for (let i = 2; ; i++) {
@@ -26,9 +29,16 @@ export async function createOrganization(userId: string, name: string, db: Db = 
   });
 }
 
+/** Turns the organization-wide MFA requirement on or off (admins with MFA only, to avoid lock-out). */
+export async function setRequireMfa(actor: Actor, actorHasMfa: boolean, value: boolean) {
+  if (value && !actorHasMfa) throw new ServiceError("Turn on two-factor authentication for your own account first.", "conflict");
+  await systemDb().update(organizations).set({ requireMfa: value }).where(eq(organizations.id, actor.orgId));
+  await withOrg(actor.orgId, (tx) => audit(tx, actor, value ? "org.mfa_required" : "org.mfa_optional", "organization", actor.orgId));
+}
+
 export async function listMembers(orgId: string) {
   return systemDb()
-    .select({ userId: users.id, name: users.name, email: users.email, role: memberships.role, since: memberships.createdAt })
+    .select({ userId: users.id, name: users.name, email: users.email, role: memberships.role, since: memberships.createdAt, mfa: users.totpEnabledAt })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
     .where(eq(memberships.organizationId, orgId))

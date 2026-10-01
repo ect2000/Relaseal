@@ -126,3 +126,24 @@ test("review fixes: separation of duties and token authority follow membership",
   // Foreign parent ids are rejected under RLS.
   await assert.rejects(withOrg(B.orgId, (tx) => saveRisk(tx, B, productId, null, { title: "x risk", asset: "a", threat: "t", impact: 1, likelihood: 1, residualImpact: 1, residualLikelihood: 1 })), /Product not found/);
 });
+
+test("MFA: enrollment, replay protection, recovery codes, disable", async () => {
+  const { startMfaEnrollment, confirmMfaEnrollment, verifySecondFactor, disableMfa } = await import("../../src/server/auth/mfa");
+  const { hotp } = await import("../../src/server/auth/totp");
+  const [u] = await systemDb().insert(schema.users).values({ email: "mfa@example.com", emailNormalized: "mfa@example.com", name: "Mo", passwordHash: "x" }).returning();
+  const { secret, uri } = await startMfaEnrollment({ id: u.id, email: u.email });
+  assert.match(uri, /^otpauth:\/\/totp\/Relaseal:mfa%40example\.com\?secret=/);
+  const [pending] = await systemDb().select().from(schema.users).where(eq(schema.users.id, u.id));
+  assert.ok(pending.totpPendingEnc && !pending.totpPendingEnc.includes(secret), "pending secret is encrypted at rest");
+  await assert.rejects(confirmMfaEnrollment(u.id, "000000"), /not valid/);
+  const step = Math.floor(Date.now() / 30_000);
+  const codes = await confirmMfaEnrollment(u.id, hotp(secret, step));
+  assert.equal(codes.length, 10);
+  assert.equal(await verifySecondFactor(u.id, hotp(secret, step)), false, "a code cannot be reused");
+  assert.equal(await verifySecondFactor(u.id, hotp(secret, step + 1)), true);
+  assert.equal(await verifySecondFactor(u.id, codes[0]), true, "recovery code accepted once");
+  assert.equal(await verifySecondFactor(u.id, codes[0]), false, "recovery code consumed");
+  await disableMfa(u.id, codes[1]);
+  const [off] = await systemDb().select().from(schema.users).where(eq(schema.users.id, u.id));
+  assert.equal(off.totpEnabledAt, null);
+});

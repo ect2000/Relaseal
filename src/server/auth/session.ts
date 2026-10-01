@@ -17,6 +17,7 @@ export interface SessionUser {
   id: string;
   email: string;
   name: string;
+  mfa: boolean;
 }
 
 export async function createSession(userId: string) {
@@ -38,7 +39,7 @@ export const currentUser = cache(async (): Promise<SessionUser | null> => {
   if (!token || token.length > 100) return null;
   const db = systemDb();
   const [row] = await db
-    .select({ sid: sessions.id, lastSeen: sessions.lastSeenAt, id: users.id, email: users.email, name: users.name })
+    .select({ sid: sessions.id, lastSeen: sessions.lastSeenAt, id: users.id, email: users.email, name: users.name, mfaAt: users.totpEnabledAt })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.tokenHash, hashToken(token)), gt(sessions.expiresAt, new Date()), isNull(users.disabledAt)))
@@ -46,8 +47,17 @@ export const currentUser = cache(async (): Promise<SessionUser | null> => {
   if (!row) return null;
   if (Date.now() - row.lastSeen.getTime() > 3600_000)
     await db.update(sessions).set({ lastSeenAt: new Date() }).where(eq(sessions.id, row.sid));
-  return { id: row.id, email: row.email, name: row.name };
+  return { id: row.id, email: row.email, name: row.name, mfa: !!row.mfaAt };
 });
+
+/** Signs the user out everywhere except, optionally, the current session. */
+export async function destroyOtherSessions(userId: string, keepCurrent: boolean) {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  const keep = keepCurrent && token ? hashToken(token) : null;
+  await systemDb()
+    .delete(sessions)
+    .where(keep ? and(eq(sessions.userId, userId), sql`${sessions.tokenHash} <> ${keep}`) : eq(sessions.userId, userId));
+}
 
 export async function destroySession() {
   const store = await cookies();
