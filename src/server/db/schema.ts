@@ -394,7 +394,9 @@ export type EvidenceType =
   | "RISK_REVIEW"
   | "APPROVAL"
   | "DOCUMENT"
-  | "NOTE";
+  | "NOTE"
+  | "SIGNATURE"
+  | "PROVENANCE";
 
 export const evidence = rs.table("evidence", {
   id: uuid("id").primaryKey().defaultRandom(),

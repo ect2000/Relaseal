@@ -109,6 +109,15 @@ export async function loadPassport(tx: Tx, releaseId: string) {
     latestRiskReview: riskRows[0] ?? null,
     latestApproval: approvalRows[0] ?? null,
     currentDigest: digest,
+    provenance: (() => {
+      const att = ev.filter((e) => (e.type === "PROVENANCE" || e.type === "SIGNATURE") && (e.normalized as { verified?: boolean }).verified);
+      const n = (e: (typeof att)[number]) => e.normalized as { commitMatches?: boolean | null; subjectMatches?: boolean | null };
+      return {
+        verified: att.length,
+        matching: att.filter((e) => n(e).commitMatches === true || n(e).subjectMatches === true).length,
+        mismatching: att.filter((e) => n(e).commitMatches === false).length,
+      };
+    })(),
   });
 
   return {

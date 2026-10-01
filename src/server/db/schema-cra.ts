@@ -99,3 +99,27 @@ export const conformityDeclarations = rs.table("conformity_declarations", {
   actorUserId: uuid("actor_user_id").notNull(),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
+
+export const artifactAttestations = rs.table("artifact_attestations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: orgId(),
+  releaseId: uuid("release_id").notNull(),
+  artifactId: uuid("artifact_id"),
+  kind: text("kind").$type<"signature" | "provenance" | "attestation">().notNull(),
+  predicateType: text("predicate_type"),
+  subjects: jsonb("subjects").$type<{ name: string; digest: Record<string, string> }[]>().notNull().default([]),
+  verified: boolean("verified").notNull(),
+  verificationError: text("verification_error"),
+  signerIdentity: text("signer_identity"),
+  signerIssuer: text("signer_issuer"),
+  builderId: text("builder_id"),
+  sourceRepository: text("source_repository"),
+  sourceCommit: text("source_commit"),
+  commitMatches: boolean("commit_matches"),
+  subjectMatches: boolean("subject_matches"),
+  bundleSha256: text("bundle_sha256").notNull(),
+  bundle: jsonb("bundle").$type<Record<string, unknown>>().notNull(),
+  origin: text("origin").$type<"api" | "registry" | "upload" | "provider">().notNull(),
+  createdBy: uuid("created_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});

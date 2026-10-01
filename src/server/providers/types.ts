@@ -109,6 +109,8 @@ export interface SourceProvider extends RepositoryProvider, CIProvider, Artifact
   ensureWebhook?(ref: RepoRef, url: string, secret: string): Promise<{ id: string; created: boolean }>;
   /** Removes a webhook created by ensureWebhook; missing hooks are not an error. */
   deleteWebhook?(ref: RepoRef, id: string): Promise<void>;
+  /** Sigstore bundles the platform holds for an artifact digest (GitHub artifact attestations). */
+  listAttestations?(ref: RepoRef, sha256: string): Promise<unknown[]>;
 }
 
 /** An OAuth access token, refreshed on demand. */

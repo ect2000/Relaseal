@@ -3,7 +3,7 @@ import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { handleApi, readBodyCapped } from "@/server/http/api";
 import { withOrg } from "@/server/db/client";
-import { repositories } from "@/server/db/schema";
+import { releases, repositories } from "@/server/db/schema";
 import { getProductBySlug } from "@/server/services/products";
 import { productReleaseList } from "@/server/services/queries";
 import { registerRelease } from "@/server/services/sync";
@@ -38,7 +38,7 @@ const Body = z.object({
   repository: z.string().max(200).optional(),
 });
 
-/** POST /api/v1/products/{slug}/releases — register a release from any CI. */
+/** POST /api/v1/products/{slug}/releases — register a release from any CI (idempotent per version). */
 export async function POST(req: NextRequest, { params }: Ctx) {
   const { product } = await params;
   return handleApi(req, "write", async (p, actor) => {
@@ -54,7 +54,15 @@ export async function POST(req: NextRequest, { params }: Ctx) {
       }
       return { productId: prod.id, repositoryId };
     });
-    const rel = await registerRelease(actor, { productId, version: body.data.version, repositoryId, commitSha: body.data.commitSha ?? null });
-    return { id: rel.id, version: rel.version, source: rel.source };
+    try {
+      const rel = await registerRelease(actor, { productId, version: body.data.version, repositoryId, commitSha: body.data.commitSha ?? null });
+      return { id: rel.id, version: rel.version, source: rel.source, existing: false };
+    } catch (e) {
+      // Idempotent for CI re-runs: the same version returns the existing release.
+      if (!(e instanceof ServiceError) || e.code !== "conflict") throw e;
+      const [existing] = await withOrg(p.orgId, (tx) => tx.select({ id: releases.id, version: releases.version, source: releases.source }).from(releases).where(and(eq(releases.productId, productId), eq(releases.version, body.data.version.trim()))));
+      if (!existing) throw e;
+      return { ...existing, existing: true };
+    }
   });
 }

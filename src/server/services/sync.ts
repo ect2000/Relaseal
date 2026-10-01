@@ -25,6 +25,7 @@ import { importSbom, pickSbomAsset } from "./sbom";
 import type { ConnectionLike } from "./source";
 import { log } from "../log";
 import { emitEvent } from "./events";
+import { recordAttestation } from "./supply-chain";
 
 export type ProviderFactory = (conn: ConnectionLike) => SourceProvider;
 
@@ -429,5 +430,24 @@ export async function collectRelease(actor: Actor, releaseId: string, factory: P
       log.warn("sbom.asset_import_failed", { releaseId, asset: f.asset.name, error: e instanceof Error ? e.message : String(e) });
     }
   }
-  return { collected: true, runs: runs.length, checks: checks.length, assets: providerRelease?.assets.length ?? 0, sboms: sbomFiles.length };
+  // Platform-held attestations (GitHub artifact attestations) for the release assets.
+  let attestations = 0;
+  if (provider.listAttestations && providerRelease) {
+    const digests = [...new Set(providerRelease.assets.map((a) => a.sha256 ?? computed.get(a.externalId) ?? null).filter((d): d is string => !!d))].slice(0, 10);
+    const seen = new Set<string>();
+    for (const d of digests) {
+      try {
+        for (const b of await provider.listAttestations(ref, d)) {
+          const key = createHash("sha256").update(JSON.stringify(b)).digest("hex");
+          if (seen.has(key) || seen.size >= 20) continue;
+          seen.add(key);
+          const r = await recordAttestation(actor, rel.id, b, "provider");
+          if (!r.duplicate) attestations++;
+        }
+      } catch (e) {
+        log.warn("attestations.collect_failed", { releaseId, error: e instanceof Error ? e.message : String(e) });
+      }
+    }
+  }
+  return { collected: true, runs: runs.length, checks: checks.length, assets: providerRelease?.assets.length ?? 0, sboms: sbomFiles.length, attestations };
 }

@@ -20,6 +20,7 @@ import {
   normalizeRepository,
   normalizeRun,
 } from "./normalize";
+import { snappyDecompress } from "../../supplychain/snappy";
 
 export const GITHUB_API = "https://api.github.com";
 const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
@@ -76,6 +77,35 @@ export class GitHubProvider implements SourceProvider {
       if (rows.length < 100) break;
     }
     return out.slice(0, limit);
+  }
+
+  /** GitHub artifact attestations for a digest (build provenance, SBOM attestations…). */
+  async listAttestations(ref: RepoRef, sha256: string): Promise<unknown[]> {
+    if (!/^[0-9a-f]{64}$/.test(sha256)) return [];
+    const res = await this.request(`${repoPath(ref)}/attestations/sha256:${sha256}?per_page=30`, { allow404: true });
+    if (res.status === 404) return [];
+    const body = (await res.json()) as { attestations?: { bundle?: unknown; bundle_url?: string }[] };
+    const out: unknown[] = [];
+    for (const a of (body.attestations ?? []).slice(0, 10)) {
+      if (a.bundle) {
+        out.push(a.bundle);
+        continue;
+      }
+      if (!a.bundle_url) continue;
+      const u = new URL(a.bundle_url);
+      if (u.protocol !== "https:") continue;
+      // Signed storage URL: fetched without credentials. Bundles are Snappy-compressed (.json.sn).
+      const blob = await networkCall("GitHub attestation storage", () => this.fetchImpl(u, { signal: AbortSignal.timeout(20000), cache: "no-store", redirect: "error" }));
+      if (!blob.ok) continue;
+      const bytes = await readCapped(blob, 4 * 1024 * 1024);
+      try {
+        const text = u.pathname.endsWith(".sn") ? Buffer.from(snappyDecompress(bytes)).toString("utf8") : Buffer.from(bytes).toString("utf8");
+        out.push(JSON.parse(text));
+      } catch {
+        /* skip unreadable bundle */
+      }
+    }
+    return out;
   }
 
   /** Repository webhook (needs admin:repo_hook / Webhooks write). */

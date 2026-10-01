@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Tx } from "../db/client";
 import { products, releases, repositories, providerConnections } from "../db/schema";
-import { REQUIREMENT_KEYS } from "../domain/completeness";
+import { DEFAULT_REQUIREMENT_KEYS, REQUIREMENT_KEYS } from "../domain/completeness";
 import { audit, ServiceError, slugify, type Actor } from "./core";
 
 export const PRODUCT_TYPES = ["software", "desktop", "self_hosted", "sdk", "mobile", "firmware", "connected_device", "other"] as const;
@@ -26,7 +26,7 @@ export async function createProduct(
       name,
       description: (input.description ?? "").trim().slice(0, 2000),
       productType,
-      requiredEvidence: [...REQUIREMENT_KEYS],
+      requiredEvidence: [...DEFAULT_REQUIREMENT_KEYS],
       createdBy: actor.userId,
     })
     .returning();

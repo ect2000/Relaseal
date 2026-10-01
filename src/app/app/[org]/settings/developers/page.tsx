@@ -5,19 +5,26 @@ import { can } from "@/server/domain/roles";
 import { listApiTokens } from "@/server/services/api-tokens";
 import { EVENT_TYPES, listWebhooks } from "@/server/services/events";
 import { siteUrl } from "@/lib/site";
-import { ActionForm, SubmitButton } from "@/components/app/forms";
+import { ActionForm, CopyButton, SubmitButton } from "@/components/app/forms";
+import { isNull } from "drizzle-orm";
+import { products } from "@/server/db/schema";
+import { ciTemplates } from "@/server/ci/templates";
 import { When } from "@/components/app/bits";
 import { SecretForm } from "./secret-form";
 import { createTokenAction, createWebhookAction, revokeTokenAction, toggleWebhookAction } from "./actions";
 
 export const metadata = { title: "API & webhooks" };
 
-export default async function Developers({ params }: { params: Promise<{ org: string }> }) {
+export default async function Developers({ params, searchParams }: { params: Promise<{ org: string }>; searchParams: Promise<{ product?: string }> }) {
   const { org: slug } = await params;
+  const { product } = await searchParams;
   const ctx = await requireOrg(slug);
   const manage = can(ctx.role, "org.manage");
   const [tokens, hooks] = await Promise.all([manage ? listApiTokens(ctx.org.id) : Promise.resolve([]), withOrg(ctx.org.id, (tx) => listWebhooks(tx))]);
   const base = siteUrl();
+  const productList = await withOrg(ctx.org.id, (tx) => tx.select({ slug: products.slug, name: products.name }).from(products).where(isNull(products.archivedAt)).orderBy(products.name));
+  const selected = productList.find((p) => p.slug === product)?.slug ?? productList[0]?.slug ?? "";
+  const templates = ciTemplates({ url: base, product: selected });
   return (
     <div className="rs-stack">
       <nav className="rs-crumbs" aria-label="Breadcrumb"><Link href={`/app/${slug}/settings`}>Settings</Link><span aria-hidden>/</span><span aria-current="page">API &amp; webhooks</span></nav>
@@ -110,21 +117,37 @@ export default async function Developers({ params }: { params: Promise<{ org: st
         </section>
       </div>
 
-      <section className="rs-card" aria-labelledby="qs">
-        <header><h2 id="qs">Quick start (any CI)</h2></header>
-        <div className="rs-body rs-stack rs-small">
-          <p style={{ margin: 0 }}>Register the release, then upload the SBOM your pipeline generates. Relaseal scans it and updates the Release Passport.</p>
-          <pre className="rs-input rs-mono" style={{ whiteSpace: "pre-wrap", overflowX: "auto" }}>{`RELEASE=$(curl -sf -X POST ${base}/api/v1/products/<product-slug>/releases \\
-  -H "Authorization: Bearer $RELASEAL_TOKEN" -H "Content-Type: application/json" \\
-  -d "{\\"version\\":\\"$CI_COMMIT_TAG\\",\\"commitSha\\":\\"$CI_COMMIT_SHA\\"}" | jq -r .id)
-
-curl -sf -X POST "${base}/api/v1/releases/$RELEASE/sbom?filename=sbom.cdx.json" \\
-  -H "Authorization: Bearer $RELASEAL_TOKEN" --data-binary @sbom.cdx.json`}</pre>
-          <p style={{ margin: 0 }}>
-            Read endpoints: <span className="rs-mono">GET /api/v1/products</span>, <span className="rs-mono">/products/{"{slug}"}/releases</span>, <span className="rs-mono">/releases/{"{id}"}</span> (passport),
-            <span className="rs-mono"> /releases/{"{id}"}/vex</span>, <span className="rs-mono">/vulnerabilities/{"{CVE|GHSA}"}</span>.
+      <section className="rs-card" aria-labelledby="ci" id="ci">
+        <header><h2 id="ci">CI templates</h2><span className="rs-small rs-muted">release, SBOM, artifact digests, image, scanner results and Sigstore bundles in one step</span></header>
+        <div className="rs-body rs-stack" style={{ gap: 12 }}>
+          <form method="get" className="rs-row" style={{ flexWrap: "nowrap" }}>
+            <label className="rs-row rs-small" style={{ gap: 6, minWidth: 0 }}>
+              <span>Product</span>
+              <select className="rs-select" name="product" defaultValue={selected} style={{ minWidth: 0 }}>
+                {productList.map((p) => <option key={p.slug} value={p.slug}>{p.name}</option>)}
+              </select>
+            </label>
+            <button className="rs-btn sm" type="submit">Show</button>
+          </form>
+          <p className="rs-small rs-muted" style={{ margin: 0 }}>
+            Create an API token with the write scope above and store it as the CI secret <span className="rs-mono">RELASEAL_TOKEN</span>. Every template runs{" "}
+            <a className="rs-link rs-mono" href={`${base}/ci/relaseal.sh`}>{base}/ci/relaseal.sh</a> (curl only): it registers the release (idempotent), generates the SBOM with syft,
+            hashes <span className="rs-mono">RELASEAL_ARTIFACTS</span>, scans with trivy or grype, and uploads Sigstore bundles from <span className="rs-mono">RELASEAL_BUNDLES</span>.
           </p>
-          <p style={{ margin: 0 }}>
+          {templates.map((t, i) => (
+            <details key={t.id} open={i === 0} className="rs-card pad" style={{ background: "var(--panel2)" }}>
+              <summary style={{ cursor: "pointer" }}><strong className="rs-small">{t.label}</strong> <span className="rs-small rs-muted rs-mono">{t.file}</span></summary>
+              <p className="rs-small rs-muted">{t.secretHelp}</p>
+              <pre className="rs-input rs-mono rs-small" style={{ whiteSpace: "pre", overflowX: "auto", height: "auto", padding: 10 }}>{t.body}</pre>
+              <div className="rs-row"><CopyButton value={t.body} label={`Copy ${t.label}`} /></div>
+            </details>
+          ))}
+          <p className="rs-small" style={{ margin: 0 }}>
+            Endpoints: <span className="rs-mono">POST /products/{"{slug}"}/releases</span>, <span className="rs-mono">/releases/{"{id}"}/sbom</span>, <span className="rs-mono">/artifacts</span>,{" "}
+            <span className="rs-mono">/images</span>, <span className="rs-mono">/scan-results</span>, <span className="rs-mono">/attestations</span>; read <span className="rs-mono">GET /releases/{"{id}"}</span> (passport),{" "}
+            <span className="rs-mono">/releases/{"{id}"}/vex</span>, <span className="rs-mono">/vulnerabilities/{"{CVE|GHSA}"}</span>.
+          </p>
+          <p className="rs-small" style={{ margin: 0 }}>
             Webhooks carry <span className="rs-mono">Relaseal-Signature: v1=HMAC_SHA256(secret, timestamp + &quot;.&quot; + body)</span> and{" "}
             <span className="rs-mono">Relaseal-Timestamp</span>. Reject timestamps older than five minutes.
           </p>

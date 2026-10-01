@@ -10,6 +10,8 @@ import { createProduct, updateRequiredEvidence } from "@/server/services/product
 import { connectRepository, registerRelease } from "@/server/services/sync";
 import { providerFor } from "@/server/services/source";
 import { importSbom } from "@/server/services/sbom";
+import { importScannerReport } from "@/server/services/scanner-import";
+import { recordAttestation, registerImage } from "@/server/services/supply-chain";
 import { enqueue } from "@/server/jobs/queue";
 import { recordDecision, recordRiskReview, approveRelease, attachDocument } from "@/server/services/governance";
 import { changeMemberRole, inviteMember, revokeInvitation, setRequireMfa } from "@/server/services/orgs";
@@ -105,6 +107,44 @@ export async function uploadSbomAction(slug: string, releaseId: string, _: Actio
       throw new ServiceError("Uploads are limited to 4 MB. Attach larger SBOMs as a release asset; Relaseal imports those automatically.");
     const sbom = await importSbom(actor, uuid(releaseId), await file.text(), { source: "upload", sourceRef: file.name.slice(0, 200) });
     return `SBOM imported: ${sbom.componentCount} components. Vulnerability scan queued.`;
+  });
+}
+
+export async function uploadScanAction(slug: string, releaseId: string, _: ActionState, data: FormData) {
+  return run(slug, "product.write", async (_ctx, actor) => {
+    const file = data.get("report");
+    if (!(file instanceof File) || file.size === 0) throw new ServiceError("Choose a scanner report (JSON).");
+    if (file.size > SBOM_UPLOAD_MAX) throw new ServiceError("Uploads here are limited to 4 MB; use the API (16 MB) for larger reports.");
+    const r = await importScannerReport(actor, uuid(releaseId), await file.text());
+    const extra = r.unmatched ? ` ${r.unmatched} finding(s) did not match a component of the release SBOM (e.g. ${r.unmatchedSample.slice(0, 3).join("; ")}).` : "";
+    return `${r.tool} report imported: ${r.findings} finding(s) on SBOM components, ${r.introduced} new.${extra}`;
+  });
+}
+
+export async function registerImageAction(slug: string, releaseId: string, _: ActionState, data: FormData) {
+  return run(slug, "product.write", async (_ctx, actor) => {
+    const r = await registerImage(actor, uuid(releaseId), text(data, "reference", 500));
+    const verified = r.attestations.filter((a) => a.verified).length;
+    const legacy = r.legacyCosignSignature ? " A legacy cosign signature exists (verify it in CI, or sign with --new-bundle-format)." : "";
+    return `${r.image} → ${r.digest.slice(0, 19)}…: ${r.attestations.length} bundle(s), ${verified} verified.${legacy}`;
+  });
+}
+
+export async function uploadBundleAction(slug: string, releaseId: string, _: ActionState, data: FormData) {
+  return run(slug, "product.write", async (_ctx, actor) => {
+    const file = data.get("bundle");
+    if (!(file instanceof File) || file.size === 0) throw new ServiceError("Choose a Sigstore bundle file.");
+    if (file.size > 4 * 1024 * 1024) throw new ServiceError("Bundles are limited to 4 MB.");
+    const raw = (await file.text()).trim();
+    let items: unknown[];
+    try {
+      items = raw.includes("\n{") && raw.startsWith("{") ? raw.split(/\n+/).filter(Boolean).map((l) => JSON.parse(l)) : [JSON.parse(raw)];
+    } catch {
+      throw new ServiceError("The file is not JSON.");
+    }
+    let ok = 0;
+    for (const b of items.slice(0, 20)) if ((await recordAttestation(actor, uuid(releaseId), b, "upload")).verified) ok++;
+    return `${items.length} bundle(s) processed, ${ok} verified.`;
   });
 }
 

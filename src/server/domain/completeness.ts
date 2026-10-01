@@ -11,10 +11,13 @@ export const EVIDENCE_REQUIREMENTS = [
   { key: "security_tests", label: "Security tests", help: "At least one passing security check run, or attached security-test evidence." },
   { key: "risk_review", label: "Risk review", help: "A recorded release risk review whose outcome is not 'not acceptable'." },
   { key: "approval", label: "Approval", help: "A release approval bound to the current passport digest." },
+  { key: "provenance", label: "Signed provenance", help: "A Sigstore signature or SLSA provenance verified by Relaseal that matches the release commit or one of its artifacts." },
 ] as const;
 
 export type RequirementKey = (typeof EVIDENCE_REQUIREMENTS)[number]["key"];
 export const REQUIREMENT_KEYS = EVIDENCE_REQUIREMENTS.map((r) => r.key) as RequirementKey[];
+/** Required by default for new products; "provenance" is opt-in. */
+export const DEFAULT_REQUIREMENT_KEYS = REQUIREMENT_KEYS.filter((k) => k !== "provenance");
 export type ItemState = "complete" | "missing" | "attention";
 
 export interface ReleaseFacts {
@@ -30,6 +33,8 @@ export interface ReleaseFacts {
   latestRiskReview: { outcome: string } | null;
   latestApproval: { decision: string; passportDigest: string } | null;
   currentDigest: string;
+  /** Verified attestations: total, matching the release (commit or artifact), contradicting it. */
+  provenance?: { verified: number; matching: number; mismatching: number };
 }
 
 export interface CompletenessItem {
@@ -99,6 +104,13 @@ function evaluate(key: RequirementKey, f: ReleaseFacts): { state: ItemState; det
       if (!f.latestRiskReview) return { state: "missing", detail: "No risk review recorded" };
       if (f.latestRiskReview.outcome === "not_acceptable") return { state: "attention", detail: "Latest review: not acceptable" };
       return { state: "complete", detail: `Outcome: ${f.latestRiskReview.outcome.replace(/_/g, " ")}` };
+    case "provenance": {
+      const p = f.provenance ?? { verified: 0, matching: 0, mismatching: 0 };
+      if (p.mismatching) return { state: "attention", detail: `${p.mismatching} verified attestation(s) point to a different commit` };
+      if (p.matching) return { state: "complete", detail: `${p.matching} verified attestation(s) match this release` };
+      if (p.verified) return { state: "attention", detail: "Verified attestations do not reference this release's commit or artifacts" };
+      return { state: "missing", detail: "No verified signature or provenance" };
+    }
     case "approval":
       if (!f.latestApproval || f.latestApproval.decision !== "approved") return { state: "missing", detail: "Not approved" };
       if (f.latestApproval.passportDigest !== f.currentDigest)

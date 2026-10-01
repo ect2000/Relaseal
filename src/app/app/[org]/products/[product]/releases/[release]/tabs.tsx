@@ -7,6 +7,7 @@ import { can } from "@/server/domain/roles";
 import { auditPage, sbomComponentPage } from "@/server/services/queries";
 import { previousReleaseId, releaseDiff } from "@/server/services/exports";
 import { providerFor } from "@/server/services/source";
+import { SupplyChain } from "./supply-chain";
 import { DOCUMENT_KINDS } from "@/server/services/governance";
 import { STATUS_LABEL } from "@/server/domain/vex";
 import { log } from "@/server/log";
@@ -21,6 +22,7 @@ import {
   rescanAction,
   riskReviewAction,
   uploadSbomAction,
+  uploadScanAction,
 } from "../../../../actions";
 
 type P = { p: PassportView; ctx: OrgContext };
@@ -136,6 +138,22 @@ export function OverviewTab({ p, ctx, base }: P & { base: string }) {
             </div>
           </section>
         )}
+        {write && (
+          <section className="rs-card" aria-labelledby="scan-upload">
+            <header><h2 id="scan-upload">Import scanner results</h2></header>
+            <div className="rs-body">
+              <ActionForm action={uploadScanAction.bind(null, slug, p.release.id)} resetOnSuccess>
+                <label className="rs-field">
+                  <span>Trivy, Grype, Snyk or Dependency-Track JSON (≤ 4 MB)</span>
+                  <input className="rs-input" type="file" name="report" accept=".json,application/json" required />
+                  <small>Findings are matched to this release&apos;s SBOM components and reviewed like OSV findings. CI templates upload them automatically.</small>
+                </label>
+                <div className="rs-row"><SubmitButton className="rs-btn" pendingLabel="Importing…"><Upload size={13} /> Import report</SubmitButton></div>
+              </ActionForm>
+            </div>
+          </section>
+        )}
+        <SupplyChain orgId={ctx.org.id} slug={slug} releaseId={p.release.id} write={write} />
         {write && (
           <section className="rs-card" aria-labelledby="refresh">
             <header><h2 id="refresh">Refresh</h2></header>

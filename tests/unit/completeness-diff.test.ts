@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { computeCompleteness, REQUIREMENT_KEYS, type ReleaseFacts } from "../../src/server/domain/completeness";
+import { computeCompleteness, DEFAULT_REQUIREMENT_KEYS as REQUIREMENT_KEYS, REQUIREMENT_KEYS as ALL_KEYS, type ReleaseFacts } from "../../src/server/domain/completeness";
 import { diffReleases, type ReleaseSnapshot } from "../../src/server/domain/diff";
 
 const digest = "sha256:" + "a".repeat(64);
@@ -121,4 +121,13 @@ test("release diff compares evidence by shape, not release-specific ids", () => 
   assert.deepEqual(d.evidence.byType, [{ type: "CI_RUN", from: 2, to: 3 }]);
   assert.deepEqual(d.evidence.documentsAdded, ["Pentest Q3"]);
   assert.deepEqual(d.evidence.documentsRemoved, ["Pentest Q2"]);
+});
+
+test("completeness: opt-in signed provenance", () => {
+  assert.ok(ALL_KEYS.includes("provenance") && !(REQUIREMENT_KEYS as string[]).includes("provenance"), "not required by default");
+  const item = (p?: ReleaseFacts["provenance"]) => computeCompleteness(["provenance"], { ...empty, provenance: p }).items[0];
+  assert.equal(item().state, "missing");
+  assert.equal(item({ verified: 1, matching: 1, mismatching: 0 }).state, "complete");
+  assert.equal(item({ verified: 1, matching: 0, mismatching: 0 }).state, "attention");
+  assert.match(item({ verified: 2, matching: 1, mismatching: 1 }).detail, /different commit/);
 });
