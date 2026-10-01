@@ -53,6 +53,7 @@ export async function createIncident(
   const awareAt = new Date(input.awareAt);
   if (Number.isNaN(awareAt.getTime()) || awareAt.getTime() > Date.now() + 60_000) throw new ServiceError("Awareness time must be a valid time, not in the future.");
   const vulnerabilityId = input.vulnerabilityId?.trim().slice(0, 100) || null;
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`incident-ref:${actor.orgId}`}, 0))`);
   const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(incidents);
   const reference = `INC-${awareAt.getUTCFullYear()}-${String(n + 1).padStart(3, "0")}`;
   const [row] = await tx
@@ -93,14 +94,16 @@ export async function addIncidentEvent(tx: Tx, actor: Actor, incidentId: string,
 export async function setIncidentStatus(tx: Tx, actor: Actor, incidentId: string, status: string) {
   const s = (["open", "reporting", "monitoring", "closed"] as const).find((x) => x === status);
   if (!s) throw new ServiceError("Unknown status.");
-  await tx.update(incidents).set({ status: s }).where(eq(incidents.id, incidentId));
+  const rows = await tx.update(incidents).set({ status: s }).where(eq(incidents.id, incidentId)).returning({ id: incidents.id });
+  if (!rows.length) throw new ServiceError("Case not found.", "not_found");
   await tx.insert(incidentEvents).values({ organizationId: actor.orgId, incidentId, kind: "status", body: `Status changed to ${s}.`, actorUserId: actor.userId });
   await audit(tx, actor, "incident.status_changed", "incident", incidentId, { status: s });
 }
 
 export async function linkIncidentRelease(tx: Tx, actor: Actor, incidentId: string, releaseId: string) {
+  const [inc] = await tx.select({ id: incidents.id }).from(incidents).where(eq(incidents.id, incidentId));
   const [rel] = await tx.select({ id: releases.id }).from(releases).where(eq(releases.id, releaseId));
-  if (!rel) throw new ServiceError("Release not found.", "not_found");
+  if (!inc || !rel) throw new ServiceError("Case or release not found.", "not_found");
   await tx.insert(incidentReleases).values({ incidentId, organizationId: actor.orgId, releaseId, addedBy: actor.userId }).onConflictDoNothing();
   await audit(tx, actor, "incident.release_linked", "incident", incidentId, { releaseId });
 }

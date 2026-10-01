@@ -40,7 +40,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ org:
     };
     const name = `${v.incident.reference}.package.json`.replace(/[^A-Za-z0-9._-]/g, "_");
     return new NextResponse(JSON.stringify(body, null, 2), {
-      headers: { "Content-Type": "application/json", "Content-Disposition": `attachment; filename="${name}"`, "Cache-Control": "no-store" },
+      headers: { "Content-Type": "application/json", "Content-Disposition": `attachment; filename="${name}"`, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
     });
   } catch (e) {
     if (e instanceof ServiceError && e.code === "not_found") return NextResponse.json({ error: "not_found" }, { status: 404 });

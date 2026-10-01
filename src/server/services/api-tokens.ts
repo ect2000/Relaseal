@@ -3,7 +3,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { systemDb, withOrg } from "../db/client";
-import { apiTokens } from "../db/schema";
+import { apiTokens, memberships } from "../db/schema";
 import { audit, ServiceError, type Actor } from "./core";
 
 const hash = (t: string) => createHash("sha256").update(t).digest("hex");
@@ -15,7 +15,7 @@ export async function createApiToken(actor: Actor, input: { name: string; scopes
   const scopes = (["read", "write"] as const).filter((s) => input.scopes.includes(s));
   if (!scopes.length) throw new ServiceError("Choose at least one scope.");
   if (scopes.includes("write") && !scopes.includes("read")) scopes.unshift("read");
-  const days = input.expiresInDays ?? 365;
+  const days = input.expiresInDays ?? 90;
   if (!Number.isInteger(days) || days < 1 || days > 730) throw new ServiceError("Expiry must be 1–730 days.");
   const [{ n }] = await systemDb()
     .select({ n: sql<number>`count(*)::int` })
@@ -63,6 +63,12 @@ export async function authenticateApiToken(header: string | null): Promise<ApiPr
   if (!m) return null;
   const [row] = await systemDb().select().from(apiTokens).where(eq(apiTokens.tokenHash, hash(m[1]))).limit(1);
   if (!row || row.revokedAt || (row.expiresAt && row.expiresAt < new Date())) return null;
+  // A token is only as valid as its creator's continuing authority in the organization.
+  const [member] = await systemDb()
+    .select({ role: memberships.role })
+    .from(memberships)
+    .where(and(eq(memberships.organizationId, row.organizationId), eq(memberships.userId, row.createdBy)));
+  if (!member || (member.role !== "OWNER" && member.role !== "ADMIN")) return null;
   if (!row.lastUsedAt || Date.now() - row.lastUsedAt.getTime() > 300_000)
     await systemDb().update(apiTokens).set({ lastUsedAt: new Date() }).where(eq(apiTokens.id, row.id));
   return { orgId: row.organizationId, tokenId: row.id, prefix: row.prefix, scopes: row.scopes };

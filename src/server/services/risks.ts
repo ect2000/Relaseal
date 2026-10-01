@@ -5,7 +5,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Tx } from "../db/client";
 import { risks, riskRevisions } from "../db/schema";
 import { contentDigest } from "../domain/canonical";
-import { audit, ServiceError, type Actor } from "./core";
+import { assertProduct, audit, ServiceError, type Actor } from "./core";
 
 export const TREATMENTS = ["mitigate", "accept", "transfer", "avoid"] as const;
 export const DEFAULT_METHOD = "Impact × likelihood, 1–5 each (organization methodology)";
@@ -69,6 +69,8 @@ export async function saveRisk(tx: Tx, actor: Actor, productId: string, riskId: 
     await tx.update(risks).set({ currentRevision: revision, status: "draft", updatedAt: new Date() }).where(eq(risks.id, risk.id));
     await audit(tx, actor, "risk.revised", "risk", risk.id, { revision, digest });
   } else {
+    await assertProduct(tx, productId);
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`risk-key:${productId}`}, 0))`);
     const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(risks).where(eq(risks.productId, productId));
     [risk] = await tx.insert(risks).values({ organizationId: actor.orgId, productId, key: `R-${String(n + 1).padStart(3, "0")}` }).returning();
     await tx.insert(riskRevisions).values({ organizationId: actor.orgId, riskId: risk.id, revision: 1, content: content as unknown as Record<string, unknown>, digest, actorUserId: actor.userId });

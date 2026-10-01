@@ -3,7 +3,7 @@
 // read cookies or headers, which keeps them usable from jobs, webhooks and tests.
 import { and, eq } from "drizzle-orm";
 import type { Tx } from "../db/client";
-import { auditEvents, evidence, evidenceLinks, type EvidenceType, type Role } from "../db/schema";
+import { auditEvents, evidence, evidenceLinks, products, type EvidenceType, type Role } from "../db/schema";
 import { contentDigest } from "../domain/canonical";
 
 export interface Actor {
@@ -118,6 +118,12 @@ export async function captureEvidence(
     releaseId: input.releaseId,
   });
   return { id: row.id, changed: true };
+}
+
+/** Confirms a product belongs to the caller's organization (RLS-filtered read). */
+export async function assertProduct(tx: Tx, productId: string) {
+  const [p] = await tx.select({ id: products.id }).from(products).where(eq(products.id, productId)).limit(1);
+  if (!p) throw new ServiceError("Product not found.", "not_found");
 }
 
 export function slugify(input: string, max = 48) {

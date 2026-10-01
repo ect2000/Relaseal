@@ -29,7 +29,7 @@ import { MAPPING_STATUSES, type ControlResult, type MappingStatus } from "../com
 import { contentDigest } from "../domain/canonical";
 import { computeSupport } from "../domain/support";
 import { sortReleases } from "../domain/versions";
-import { audit, ServiceError, type Actor } from "./core";
+import { assertProduct, audit, ServiceError, type Actor } from "./core";
 import { loadPassport } from "./passport";
 
 export const FRAMEWORKS = [{ def: CRA, requirements: CRA_REQUIREMENTS }];
@@ -200,6 +200,7 @@ export async function updateMapping(
   input: { status: string; notes?: string; notApplicableReason?: string; ownerUserId?: string | null; reviewDue?: string | null },
 ) {
   if (!actor.userId) throw new ServiceError("Sign in required.", "forbidden");
+  await assertProduct(tx, productId);
   const status = MAPPING_STATUSES.find((s) => s === input.status);
   if (!status) throw new ServiceError("Unknown status.");
   const reason = (input.notApplicableReason ?? "").trim();
@@ -237,6 +238,7 @@ export async function linkEvidence(tx: Tx, actor: Actor, productId: string, requ
   if (!ev || ev.productId !== productId) throw new ServiceError("Evidence not found for this product.", "not_found");
   const m = await ensureMapping(tx, actor, productId, requirementId);
   await tx.insert(evidenceLinks).values({ evidenceId, organizationId: actor.orgId, entityType: "requirement_mapping", entityId: m.id }).onConflictDoNothing();
+  await tx.insert(requirementMappingEvents).values({ organizationId: actor.orgId, mappingId: m.id, snapshot: { status: m.status, linkedEvidence: evidenceId }, actorUserId: actor.userId! });
   await audit(tx, actor, "requirement.evidence_linked", "requirement_mapping", m.id, { requirementId, evidenceId });
 }
 
@@ -246,6 +248,7 @@ export async function unlinkEvidence(tx: Tx, actor: Actor, productId: string, re
   await tx
     .delete(evidenceLinks)
     .where(and(eq(evidenceLinks.evidenceId, evidenceId), eq(evidenceLinks.entityType, "requirement_mapping"), eq(evidenceLinks.entityId, m.id)));
+  await tx.insert(requirementMappingEvents).values({ organizationId: actor.orgId, mappingId: m.id, snapshot: { status: m.status, unlinkedEvidence: evidenceId }, actorUserId: actor.userId! });
   await audit(tx, actor, "requirement.evidence_unlinked", "requirement_mapping", m.id, { requirementId, evidenceId });
 }
 

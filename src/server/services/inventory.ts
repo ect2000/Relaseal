@@ -7,7 +7,7 @@ import { evaluateScope, SCOPE_QUESTIONS, SCOPE_RULES_VERSION, IMPORTANT_CATEGORI
 import { CRA } from "../compliance/cra";
 import { contentDigest } from "../domain/canonical";
 import { safeHttpUrl } from "../domain/vex";
-import { audit, ServiceError, type Actor } from "./core";
+import { assertProduct, audit, ServiceError, type Actor } from "./core";
 
 const MARKETS = ["EU", "EEA", "UK", "CH", "US", "Other"];
 const DISTRIBUTION = ["download", "app_store", "package_registry", "preinstalled", "saas_component", "physical_device"];
@@ -29,6 +29,7 @@ export async function updateProductProfile(
     remoteDataProcessing?: string;
   },
 ) {
+  await assertProduct(tx, productId);
   const cvd = input.cvdPolicyUrl?.trim() ? safeHttpUrl(input.cvdPolicyUrl.trim()) : null;
   if (input.cvdPolicyUrl?.trim() && !cvd) throw new ServiceError("CVD policy must be an http(s) URL.");
   const contact = (input.securityContact ?? "").trim();
@@ -53,6 +54,7 @@ export async function updateProductProfile(
 }
 
 export async function addVariant(tx: Tx, actor: Actor, productId: string, input: { name: string; description?: string; hardware?: boolean }) {
+  await assertProduct(tx, productId);
   const name = input.name.trim();
   if (!name || name.length > 120) throw new ServiceError("Variant name must be 1–120 characters.");
   const [v] = await tx
@@ -74,6 +76,7 @@ export async function setSupportPolicy(
   input: { supportStart: string; supportEnd: string; updatePolicy: string; rationale?: string; endDatePublished?: boolean; releaseRule?: string },
 ) {
   if (!actor.userId) throw new ServiceError("Sign in required.", "forbidden");
+  await assertProduct(tx, productId);
   if (!DATE.test(input.supportStart) || !DATE.test(input.supportEnd)) throw new ServiceError("Dates must be YYYY-MM-DD.");
   if (input.supportEnd < input.supportStart) throw new ServiceError("Support end must be after support start.");
   const updatePolicy = input.updatePolicy.trim();
@@ -119,6 +122,7 @@ export function scopeQuestionnaire() {
 
 export async function recordScopeAssessment(tx: Tx, actor: Actor, productId: string, answers: Record<string, string>, categories: string[]) {
   if (!actor.userId) throw new ServiceError("Sign in required.", "forbidden");
+  await assertProduct(tx, productId);
   const clean: Record<string, "yes" | "no" | "unsure"> = {};
   for (const q of SCOPE_QUESTIONS) {
     const v = answers[q.id];

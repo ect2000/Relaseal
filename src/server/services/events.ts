@@ -45,7 +45,8 @@ export async function emitEvent(tx: Tx, orgId: string, type: EventType, payload:
 const blocked = new BlockList();
 for (const [net, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["224.0.0.0", 3]] as const)
   blocked.addSubnet(net, bits, "ipv4");
-for (const [net, bits] of [["::", 127], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8], ["64:ff9b::", 96]] as const) blocked.addSubnet(net, bits, "ipv6");
+for (const [net, bits] of [["::", 96], ["fc00::", 7], ["fe80::", 10], ["fec0::", 10], ["ff00::", 8], ["64:ff9b::", 96], ["64:ff9b:1::", 48], ["2001::", 32], ["2001:db8::", 32], ["2002::", 16], ["100::", 64]] as const)
+  blocked.addSubnet(net, bits, "ipv6");
 
 export function isPublicAddress(address: string): boolean {
   const fam = isIP(address);
@@ -96,10 +97,13 @@ function post(url: URL, body: string, headers: Record<string, string>): Promise<
       url,
       { method: "POST", headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body), "User-Agent": "Relaseal-Webhooks/1", ...headers }, lookup: safeLookup as never, timeout: 10_000 },
       (res) => {
-        res.resume(); // discard body; never follow redirects
+        // Only the status matters: drop the body and the socket immediately (no redirects).
         resolve(res.statusCode ?? 0);
+        res.destroy();
       },
     );
+    const deadline = setTimeout(() => req.destroy(new Error("deadline exceeded")), 15_000);
+    req.on("close", () => clearTimeout(deadline));
     req.on("timeout", () => req.destroy(new Error("timeout")));
     req.on("error", reject);
     req.end(body);
@@ -135,7 +139,7 @@ export async function deliverWebhook(orgId: string, deliveryId: string) {
   await withOrg(orgId, async (tx) => {
     await tx
       .update(webhookDeliveriesOut)
-      .set({ status: ok ? "delivered" : "pending", attempts: d.attempts + 1, responseStatus: status || null, error, deliveredAt: ok ? new Date() : null })
+      .set({ status: ok ? "delivered" : status >= 400 && status < 500 && status !== 408 && status !== 429 ? "failed" : "pending", attempts: d.attempts + 1, responseStatus: status || null, error, deliveredAt: ok ? new Date() : null })
       .where(eq(webhookDeliveriesOut.id, d.id));
     const failures = ok ? 0 : e.consecutiveFailures + 1;
     await tx

@@ -9,12 +9,15 @@ import { aiProvider, buildPrompt, SYSTEM_PROMPT, validCitations } from "@/server
 import { audit } from "@/server/services/core";
 import { withinRateLimit } from "@/server/auth/session";
 import { log } from "@/server/log";
+import { can } from "@/server/domain/roles";
 
 export type AiState = { ok: boolean; message?: string; answer?: string; citations?: string[]; model?: string } | null;
 
 export async function draftAnswerAction(slug: string, question: string, _: AiState, _d: FormData): Promise<AiState> {
   try {
     const ctx = await requireOrg(slug);
+    // Sending evidence to an external model is limited to roles that can write product data.
+    if (!can(ctx.role, "product.write")) return { ok: false, message: "Your role cannot send evidence to the AI provider." };
     const provider = aiProvider();
     if (!provider) return { ok: false, message: "AI is not enabled on this deployment." };
     if (!(await withinRateLimit(`ai:${ctx.org.id}`, 60, 3600))) return { ok: false, message: "AI request limit reached for this hour." };

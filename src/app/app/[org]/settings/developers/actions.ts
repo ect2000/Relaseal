@@ -10,7 +10,7 @@ export type SecretState = (ActionState & { secret?: string }) | null;
 export async function createTokenAction(slug: string, _: SecretState, data: FormData): Promise<SecretState> {
   let secret = "";
   const res = await run(slug, "org.manage", async (_c, actor) => {
-    const t = await createApiToken(actor, { name: text(data, "name", 80), scopes: data.getAll("scopes").map(String), expiresInDays: Number(text(data, "days", 4) || 365) });
+    const t = await createApiToken(actor, { name: text(data, "name", 80), scopes: data.getAll("scopes").map(String), expiresInDays: Number(text(data, "days", 4) || 90) });
     secret = t.token;
     return "Token created. Copy it now — it is not shown again.";
   });

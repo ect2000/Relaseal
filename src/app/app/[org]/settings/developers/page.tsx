@@ -55,7 +55,7 @@ export default async function Developers({ params }: { params: Promise<{ org: st
                   <div className="rs-row">
                     <label className="rs-row rs-small" style={{ gap: 4 }}><input type="checkbox" name="scopes" value="read" defaultChecked /> read</label>
                     <label className="rs-row rs-small" style={{ gap: 4 }}><input type="checkbox" name="scopes" value="write" defaultChecked /> write (releases, SBOMs)</label>
-                    <label className="rs-row rs-small" style={{ gap: 4 }}>expires in <input className="rs-input" name="days" type="number" min={1} max={730} defaultValue={365} style={{ width: 80, height: 28 }} /> days</label>
+                    <label className="rs-row rs-small" style={{ gap: 4 }}>expires in <input className="rs-input" name="days" type="number" min={1} max={730} defaultValue={90} style={{ width: 80, height: 28 }} /> days</label>
                   </div>
                 </SecretForm>
               </div>

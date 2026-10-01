@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
-import { handleApi } from "@/server/http/api";
+import { handleApi, readBodyCapped } from "@/server/http/api";
 import { withOrg } from "@/server/db/client";
 import { repositories } from "@/server/db/schema";
 import { getProductBySlug } from "@/server/services/products";
@@ -42,7 +42,7 @@ const Body = z.object({
 export async function POST(req: NextRequest, { params }: Ctx) {
   const { product } = await params;
   return handleApi(req, "write", async (p, actor) => {
-    const body = Body.safeParse(await req.json().catch(() => null));
+    const body = Body.safeParse(await readBodyCapped(req, 16_384).then((t) => JSON.parse(t)).catch(() => null));
     if (!body.success) throw new ServiceError("Body must be JSON: { version, commitSha?, repository? (owner/name of a connected repository) }");
     const { productId, repositoryId } = await withOrg(p.orgId, async (tx) => {
       const prod = await getProductBySlug(tx, product);

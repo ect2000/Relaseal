@@ -51,6 +51,22 @@ No cross-tenant read/write path was found. Confirmed issues and fixes (migration
 
 Hardening also applied: superseded evidence cannot be reactivated (trigger); `releases` UPDATE limited to collection columns; no UPDATE on `sboms`; owner-demotion race closed by locking all membership rows; audit cursor validated; vulnerability search escaped and length-capped.
 
+### 2026-10-01 — Phase 2/3 review (independent reviewer agent)
+
+No tenant-isolation break, XSS or SQL injection found. Confirmed issues and fixes (`0005_hardening.sql` + code):
+
+| # | Finding | Fix |
+| --- | --- | --- |
+| 1 | Write API buffered chunked bodies before checking size | Streaming reader with hard byte cap; missing/invalid `Content-Length` handled |
+| 2 | API tokens outlived their creator's authority | Token valid only while its creator is still Owner/Admin of the org; FK to users; default expiry 90 days |
+| 3 | No separation of duties on approvals | Authors cannot approve their own risk revision / technical file version / incident report / scope assessment when another approver exists; single-approver orgs are allowed and recorded as `selfApproval` |
+| 4 | Foreign parent ids accepted where FK checks bypass RLS (existence oracle) | Parents verified via RLS-filtered reads (`assertProduct`, incident checks) |
+| 5 | Slow webhook receivers could pin a worker | Socket destroyed after status; 15 s hard deadline |
+| 6 | IPv6 SSRF ranges missing (6to4, Teredo, NAT64 local, IPv4-compatible, site-local, documentation) | Added to the blocklist |
+| 7 | Reference/key numbering races | Per-org / per-product advisory locks |
+
+Hardening also applied: AI drafting limited to roles with write access, records fenced and declared as data in the system prompt; evidence link/unlink recorded in requirement history; column-level UPDATE grants for risks, incidents, technical documents, requirement mappings, variants; permanent 4xx webhook failures stop retrying; `nosniff` on incident exports; strict identifier format on the vulnerability API.
+
 ### Accepted / open
 
 - CSP still allows `'unsafe-inline'` scripts (Next.js inline runtime). Move to nonce-based CSP.

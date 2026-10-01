@@ -100,3 +100,29 @@ test("assistant answers from the graph with cited records", async () => {
   const other = await withOrg(B.orgId, (tx) => answer(tx, "other-ab", "Which releases are affected by CVE-2021-44228?"));
   assert.equal(other.records.length, 0, "assistant respects tenant isolation");
 });
+
+test("review fixes: separation of duties and token authority follow membership", async () => {
+  const { saveRisk, riskRegister } = await import("../../src/server/services/risks");
+  const { decide } = await import("../../src/server/services/approvals");
+  const { changeMemberRole } = await import("../../src/server/services/orgs");
+  // Single approver: self-approval allowed (recorded).
+  await withOrg(A.orgId, (tx) => saveRisk(tx, A, productId, null, { title: "Log injection", asset: "Log pipeline", threat: "JNDI lookup", impact: 5, likelihood: 4, residualImpact: 5, residualLikelihood: 1 }));
+  let [r] = await withOrg(A.orgId, (tx) => riskRegister(tx, productId));
+  await withOrg(A.orgId, (tx) => decide(tx, A, "risk_revision", r.current.id, { decision: "approved", expectedDigest: r.current.digest }));
+  // Second approver joins: authors can no longer approve their own revisions.
+  const [u] = await systemDb().insert(schema.users).values({ email: "sec@example.com", emailNormalized: "sec@example.com", name: "Sec", passwordHash: "x" }).returning();
+  await systemDb().insert(schema.memberships).values({ organizationId: A.orgId, userId: u.id, role: "SECURITY" });
+  await withOrg(A.orgId, (tx) => saveRisk(tx, A, productId, r.id, { ...r.content, residualLikelihood: 2 }));
+  [r] = await withOrg(A.orgId, (tx) => riskRegister(tx, productId));
+  await assert.rejects(withOrg(A.orgId, (tx) => decide(tx, A, "risk_revision", r.current.id, { decision: "approved", expectedDigest: r.current.digest })), /Another approver/);
+  await withOrg(A.orgId, (tx) => decide(tx, { orgId: A.orgId, userId: u.id, role: "SECURITY", kind: "user" }, "risk_revision", r.current.id, { decision: "approved", expectedDigest: r.current.digest }));
+  // Tokens stop working when their creator loses admin rights.
+  const [admin] = await systemDb().insert(schema.users).values({ email: "adm@example.com", emailNormalized: "adm@example.com", name: "Adm", passwordHash: "x" }).returning();
+  await systemDb().insert(schema.memberships).values({ organizationId: A.orgId, userId: admin.id, role: "ADMIN" });
+  const { token } = await createApiToken({ orgId: A.orgId, userId: admin.id, role: "ADMIN", kind: "user" }, { name: "admin token", scopes: ["read"] });
+  assert.ok(await authenticateApiToken(`Bearer ${token}`));
+  await changeMemberRole(A, admin.id, "VIEWER");
+  assert.equal(await authenticateApiToken(`Bearer ${token}`), null);
+  // Foreign parent ids are rejected under RLS.
+  await assert.rejects(withOrg(B.orgId, (tx) => saveRisk(tx, B, productId, null, { title: "x risk", asset: "a", threat: "t", impact: 1, likelihood: 1, residualImpact: 1, residualLikelihood: 1 })), /Product not found/);
+});
