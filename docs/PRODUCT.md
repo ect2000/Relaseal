@@ -22,7 +22,7 @@ Verified end to end on `aquasecurity/trivy` (5 releases: CI runs, checks, 47 ass
 
 ## Planned (not available)
 
-Native GitLab/Bitbucket/Azure DevOps connectors, SSO, additional frameworks, AI-drafted documentation. See `ROADMAP.md`.
+SSO, additional frameworks, AI-drafted documentation. See `ROADMAP.md`.
 
 ## Language rules
 

@@ -1,10 +1,12 @@
 import { requireOrg } from "@/server/auth/guard";
-import { withOrg } from "@/server/db/client";
-import { providerConnections } from "@/server/db/schema";
 import { listMembers, listOrgInvitations } from "@/server/services/orgs";
 import { can, ROLES } from "@/server/domain/roles";
 import { env, githubAppConfigured } from "@/server/env";
-import { ActionForm, SubmitButton } from "@/components/app/forms";
+import { ActionForm, CopyButton, SubmitButton } from "@/components/app/forms";
+import { listConnections, webhookUrlFor } from "@/server/services/connections";
+import { PROVIDERS, providerMeta } from "@/server/providers/registry";
+import { ConnectProviderForm, RotateSecretForm, type ProviderOption } from "./connect-form";
+import { connectProviderAction, disconnectConnectionAction, rotateWebhookSecretAction, updateConnectionTokenAction } from "./integration-actions";
 import { When } from "@/components/app/bits";
 import { changeRoleAction, inviteMemberAction, requireMfaAction, revokeInvitationAction } from "../actions";
 
@@ -25,10 +27,11 @@ export default async function Settings({ params, searchParams }: { params: Promi
   const manage = can(ctx.role, "org.manage");
   const [members, connections, invites] = await Promise.all([
     listMembers(ctx.org.id),
-    withOrg(ctx.org.id, (tx) => tx.select().from(providerConnections)),
+    listConnections(ctx.org.id),
     manage ? listOrgInvitations(ctx.org.id) : Promise.resolve([]),
   ]);
   const appReady = githubAppConfigured();
+  const providerOptions: ProviderOption[] = PROVIDERS.map(({ id, label, defaultBaseUrl, baseUrlEditable, baseUrlHint, tokenHelp, webhookHelp }) => ({ id, label, defaultBaseUrl, baseUrlEditable, baseUrlHint, tokenHelp, webhookHelp }));
   return (
     <div className="rs-stack">
       <div className="rs-head">
@@ -96,18 +99,68 @@ export default async function Settings({ params, searchParams }: { params: Promi
           )}
         </section>
 
-        <section className="rs-card" aria-labelledby="integrations">
-          <header><h2 id="integrations">Integrations</h2></header>
+        <section className="rs-card" aria-labelledby="integrations-title" id="integrations">
+          <header><h2 id="integrations-title">Integrations</h2></header>
           <div className="rs-body rs-stack">
             {connections.length === 0 && <p className="rs-small rs-muted" style={{ margin: 0 }}>No integrations yet.</p>}
             {connections.map((c) => (
-              <div key={c.id} className="rs-row" style={{ justifyContent: "space-between" }}>
-                <span>{c.displayName}</span>
-                <span className={`rs-chip ${c.status === "active" ? "ok" : "warn"}`}>{c.status}</span>
+              <div key={c.id} className="rs-stack" style={{ gap: 6, paddingBottom: 10, borderBottom: "1px solid var(--line)" }}>
+                <div className="rs-row" style={{ justifyContent: "space-between" }}>
+                  <span style={{ minWidth: 0 }}>
+                    {c.displayName}
+                    {c.mode !== "public" && (
+                      <div className="rs-small rs-muted rs-break">
+                        {c.mode === "token" ? `${providerMeta(c.provider)?.label ?? c.provider} · ${c.baseUrl}` : "GitHub App"}
+                        {c.externalAccount ? ` · ${c.externalAccount}` : ""}
+                      </div>
+                    )}
+                  </span>
+                  <span className={`rs-chip ${c.status === "active" ? "ok" : "warn"}`}>{c.status}</span>
+                </div>
+                {c.mode === "token" && (
+                  <>
+                    <span className="rs-small rs-muted">Verified <When date={c.lastVerifiedAt} time /></span>
+                    {c.lastError && <p className="rs-alert error" style={{ margin: 0 }}>{c.lastError}</p>}
+                    <div className="rs-row" style={{ flexWrap: "nowrap" }}>
+                      <code className="rs-input rs-mono rs-break rs-small" style={{ flex: 1, minWidth: 0 }}>{webhookUrlFor(c)}</code>
+                      <CopyButton value={webhookUrlFor(c)} />
+                    </div>
+                    {manage && (
+                      <details>
+                        <summary className="rs-small rs-link" style={{ cursor: "pointer" }}>Manage</summary>
+                        <div className="rs-stack" style={{ gap: 10, marginTop: 8 }}>
+                          <ActionForm action={updateConnectionTokenAction.bind(null, slug, c.id)} resetOnSuccess>
+                            <label className="rs-field">
+                              <span>Replace token</span>
+                              <input className="rs-input rs-mono" name="token" type="password" required minLength={8} autoComplete="new-password" />
+                            </label>
+                            <div className="rs-row"><SubmitButton className="rs-btn sm" pendingLabel="Verifying…">Update token</SubmitButton></div>
+                          </ActionForm>
+                          <RotateSecretForm action={rotateWebhookSecretAction.bind(null, slug, c.id)} />
+                          <ActionForm action={disconnectConnectionAction.bind(null, slug, c.id)} className="rs-row">
+                            <SubmitButton className="rs-btn sm ghost danger" pendingLabel="…">Disconnect</SubmitButton>
+                          </ActionForm>
+                        </div>
+                      </details>
+                    )}
+                  </>
+                )}
               </div>
             ))}
+            {manage ? (
+              <div className="rs-card pad" style={{ background: "var(--panel2)" }}>
+                <strong className="rs-small" style={{ fontWeight: 600 }}>Connect a code host</strong>
+                <p className="rs-small rs-muted" style={{ margin: "4px 0 10px" }}>
+                  GitLab (cloud or self-managed), Bitbucket Cloud and Data Center, Azure DevOps, Gitea/Forgejo and GitHub Enterprise Server. Releases, tags,
+                  CI results and artifacts are read with a read-only token; webhooks capture each new release automatically.
+                </p>
+                <ConnectProviderForm action={connectProviderAction.bind(null, slug)} providers={providerOptions} />
+              </div>
+            ) : (
+              <p className="rs-small rs-muted" style={{ margin: 0 }}>Ask an admin to connect GitLab, Bitbucket, Azure DevOps or Gitea.</p>
+            )}
             <div className="rs-card pad" style={{ background: "var(--panel2)" }}>
-              <strong className="rs-small" style={{ fontWeight: 600 }}>GitHub App</strong>
+              <strong className="rs-small" style={{ fontWeight: 600 }}>GitHub App (github.com)</strong>
               <p className="rs-small rs-muted" style={{ margin: "4px 0 10px" }}>
                 Read-only access to the repositories you choose: metadata, contents (releases and assets), Actions and checks. Required for private
                 repositories and for automatic capture on every release via webhooks.
@@ -121,13 +174,6 @@ export default async function Settings({ params, searchParams }: { params: Promi
               ) : (
                 <span className="rs-chip">Not configured on this deployment</span>
               )}
-            </div>
-            <div className="rs-card pad" style={{ background: "var(--panel2)" }}>
-              <strong className="rs-small" style={{ fontWeight: 600 }}>Planned providers</strong>
-              <p className="rs-small rs-muted" style={{ margin: "4px 0 0" }}>
-                GitLab, Bitbucket, Azure DevOps, Jenkins, Jira, Snyk and Dependency-Track are on the roadmap. The provider layer is built for them;
-                they are not available yet.
-              </p>
             </div>
           </div>
         </section>
@@ -148,7 +194,7 @@ export default async function Settings({ params, searchParams }: { params: Promi
       <section className="rs-card pad">
         <h2 className="rs-h2">Data handling</h2>
         <ul className="rs-small rs-muted" style={{ margin: 0, paddingLeft: 18 }}>
-          <li>Provider tokens are minted per request on the server and never stored or sent to the browser.</li>
+          <li>GitHub App tokens are minted per request and never stored. Tokens for GitLab, Bitbucket, Azure DevOps, Gitea and GitHub Enterprise are verified, encrypted at rest (AES-256-GCM) and never sent back to the browser.</li>
           <li>Original SBOM documents are stored verbatim; attached files are fingerprinted (SHA-256) and not stored.</li>
           <li>Vulnerability data comes from OSV.dev; the source is recorded on every finding.</li>
           <li>AI features: {env().AI_PROVIDER === "none" ? "disabled on this deployment" : `enabled (${env().AI_PROVIDER}); every draft is marked and requires human approval`}.</li>

@@ -1,14 +1,14 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { systemDb, withOrg } from "../db/client";
-import { providerConnections, releases, repositories, webhookDeliveries } from "../db/schema";
+import { providerConnections, repositories, webhookDeliveries } from "../db/schema";
 import { appSecret, env } from "../env";
 import { installationState } from "../providers/github/app";
 import { enqueue } from "../jobs/queue";
-import { audit, systemActor, type Actor } from "./core";
+import { audit, type Actor } from "./core";
 import { log } from "../log";
-import { emitEvent } from "./events";
+import { firstDelivery, queueRecollect, queueRelease } from "./webhook-routing";
 
 /** Install-flow state: binds the GitHub redirect to one org + user for 15 minutes. */
 export function signState(payload: { org: string; user: string }): string {
@@ -55,18 +55,8 @@ export async function saveInstallation(actor: Actor, installationId: number, acc
 
 type J = Record<string, unknown>;
 
-/** Records the delivery id; returns false when it was already processed (replay). */
-async function firstDelivery(id: string, event: string) {
-  const rows = await systemDb()
-    .insert(webhookDeliveries)
-    .values({ deliveryId: id.slice(0, 100), provider: "github", event: event.slice(0, 60), status: "accepted" })
-    .onConflictDoNothing()
-    .returning();
-  return rows.length > 0;
-}
-
 export async function handleGithubWebhook(event: string, deliveryId: string, payload: J): Promise<string> {
-  if (!(await firstDelivery(deliveryId, event))) return "duplicate";
+  if (!(await firstDelivery("github", deliveryId, event))) return "duplicate";
   const repo = (payload.repository ?? {}) as J;
   const repoId = repo.id != null ? String(repo.id) : null;
   const db = systemDb();
@@ -87,42 +77,25 @@ export async function handleGithubWebhook(event: string, deliveryId: string, pay
     .select({ id: repositories.id, org: repositories.organizationId, productId: repositories.productId })
     .from(repositories)
     .innerJoin(providerConnections, eq(providerConnections.id, repositories.connectionId))
-    .where(and(eq(repositories.provider, "github"), eq(repositories.externalId, repoId), eq(repositories.status, "active"), eq(providerConnections.status, "active")));
+    .where(and(eq(repositories.provider, "github"), eq(repositories.externalId, repoId), eq(repositories.status, "active"), eq(providerConnections.status, "active"), ne(providerConnections.mode, "token")));
   if (!targets.length) return "untracked repository";
 
   if (event === "release" && ["published", "released", "prereleased", "created", "edited"].includes(String(payload.action))) {
     const rel = (payload.release ?? {}) as J;
     if (rel.draft === true || typeof rel.tag_name !== "string") return "ignored draft";
-    for (const t of targets) {
-      const actor: Actor = { ...systemActor(t.org), kind: "provider" };
-      await withOrg(t.org, async (tx) => {
-        const inserted = await tx
-          .insert(releases)
-          .values({
-            organizationId: t.org,
-            productId: t.productId,
-            repositoryId: t.id,
-            version: String(rel.tag_name).slice(0, 128),
-            tagName: String(rel.tag_name),
-            name: typeof rel.name === "string" ? rel.name : null,
-            providerReleaseId: String(rel.id),
-            publishedAt: typeof rel.published_at === "string" ? new Date(rel.published_at) : null,
-            isPrerelease: rel.prerelease === true,
-            source: "provider",
-            htmlUrl: typeof rel.html_url === "string" ? rel.html_url : null,
-          })
-          .onConflictDoNothing()
-          .returning({ id: releases.id });
-        const [row] = inserted.length
-          ? inserted
-          : await tx.select({ id: releases.id }).from(releases).where(and(eq(releases.productId, t.productId), eq(releases.version, String(rel.tag_name))));
-        if (inserted.length) {
-          await audit(tx, actor, "release.discovered", "release", row.id, { version: rel.tag_name, via: "webhook" });
-          await emitEvent(tx, t.org, "release.created", { releaseId: row.id, productId: t.productId, version: String(rel.tag_name), source: "webhook" });
-        }
-        await enqueue(tx, t.org, "release.collect", { releaseId: row.id }, { dedupeKey: `collect:${row.id}`, delaySeconds: 30 });
-      });
-    }
+    for (const t of targets)
+      await queueRelease(
+        t,
+        {
+          tag: String(rel.tag_name),
+          name: typeof rel.name === "string" ? rel.name : null,
+          providerReleaseId: String(rel.id),
+          publishedAt: typeof rel.published_at === "string" ? new Date(rel.published_at) : null,
+          isPrerelease: rel.prerelease === true,
+          htmlUrl: typeof rel.html_url === "string" ? rel.html_url : null,
+        },
+        "webhook",
+      );
     return `release queued for ${targets.length} product(s)`;
   }
 
@@ -130,15 +103,7 @@ export async function handleGithubWebhook(event: string, deliveryId: string, pay
     const sha = String((payload.workflow_run as J)?.head_sha ?? "");
     if (!/^[0-9a-f]{40}$/.test(sha)) return "ignored";
     let n = 0;
-    for (const t of targets) {
-      await withOrg(t.org, async (tx) => {
-        const rows = await tx.select({ id: releases.id }).from(releases).where(and(eq(releases.repositoryId, t.id), eq(releases.commitSha, sha)));
-        for (const r of rows) {
-          n++;
-          await enqueue(tx, t.org, "release.collect", { releaseId: r.id }, { dedupeKey: `collect:${r.id}`, delaySeconds: 15 });
-        }
-      });
-    }
+    for (const t of targets) n += await queueRecollect(t, sha);
     return `re-collect queued for ${n} release(s)`;
   }
   return "ignored";

@@ -2,7 +2,7 @@
 // GitHub/GitLab/Bitbucket object crosses this boundary. Each implementation must pass
 // tests/unit/provider-contract.test.ts.
 
-export type ProviderId = "github";
+export type ProviderId = "github" | "gitlab" | "bitbucket" | "bitbucket_dc" | "azure_devops" | "gitea";
 
 export interface RepoRef {
   owner: string;
@@ -100,7 +100,12 @@ export interface ArtifactProvider {
   downloadAsset(ref: RepoRef, asset: NormalizedAsset, maxBytes: number): Promise<Uint8Array>;
 }
 
-export interface SourceProvider extends RepositoryProvider, CIProvider, ArtifactProvider {}
+export interface SourceProvider extends RepositoryProvider, CIProvider, ArtifactProvider {
+  /** Repositories visible to the connection (for the repository picker). */
+  listRepositories?(query: string, limit: number): Promise<NormalizedRepository[]>;
+  /** Checks the credentials; returns the account they belong to. */
+  verify?(): Promise<{ account: string | null }>;
+}
 
 export interface VulnerabilityQuery {
   purl: string | null;

@@ -1,19 +1,35 @@
 import "server-only";
-import { env, githubAppConfigured } from "../env";
+import { env, githubAppConfigured, appSecret } from "../env";
 import { GitHubProvider } from "../providers/github/provider";
 import { installationToken } from "../providers/github/app";
-import type { SourceProvider } from "../providers/types";
+import { createProvider } from "../providers/registry";
+import { createSafeFetch } from "../net/safe";
+import { open } from "../crypto";
+import type { ProviderId, SourceProvider } from "../providers/types";
 import { ServiceError } from "./core";
 
 export interface ConnectionLike {
   provider: string;
-  mode: "public" | "github_app";
+  mode: "public" | "github_app" | "token";
   installationId: number | null;
+  baseUrl?: string | null;
+  credentialsEnc?: string | null;
 }
 
 /** Builds a provider client for a connection. Tokens never leave the server. */
 export function providerFor(conn: ConnectionLike): SourceProvider {
-  if (conn.provider !== "github") throw new ServiceError(`Provider ${conn.provider} is not supported yet.`, "unavailable");
+  if (conn.mode === "token") {
+    if (!conn.baseUrl || !conn.credentialsEnc) throw new ServiceError("Connection is missing its credentials.", "unavailable");
+    let token: string;
+    try {
+      token = open(conn.credentialsEnc, appSecret());
+    } catch {
+      throw new ServiceError("Connection credentials cannot be decrypted (was APP_SECRET changed?). Update the token.", "unavailable");
+    }
+    // Customer-supplied hosts: every connection is address-checked at connect time.
+    return createProvider(conn.provider as ProviderId, conn.baseUrl, token, createSafeFetch());
+  }
+  if (conn.provider !== "github") throw new ServiceError(`Provider ${conn.provider} requires a token connection.`, "unavailable");
   if (conn.mode === "github_app") {
     if (!githubAppConfigured() || !conn.installationId)
       throw new ServiceError("GitHub App is not configured on this deployment.", "unavailable");

@@ -108,6 +108,18 @@ test("signup → org → product → release → SBOM → passport → export", 
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL(/\/app\//);
 
+  // Code-host connectors: SaaS URLs are fixed, private targets are refused server-side.
+  await page.goto(`/app/${org}/settings`);
+  await expect(page.getByText("Connect a code host")).toBeVisible();
+  await page.getByLabel("Provider").selectOption("bitbucket");
+  await expect(page.getByLabel("Server URL")).toHaveValue("https://bitbucket.org");
+  await expect(page.getByLabel("Server URL")).toHaveAttribute("readonly", "");
+  await page.getByLabel("Provider").selectOption("gitlab");
+  await page.getByLabel("Server URL").fill("https://10.0.0.7");
+  await page.getByLabel("Access token").fill("glpat-e2e-not-real");
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(page.getByText("Private or local addresses are not allowed.")).toBeVisible();
+
   // Unauthenticated access is redirected; foreign org slugs are not found.
   const anon = await page.context().browser()!.newContext();
   const anonPage = await anon.newPage();

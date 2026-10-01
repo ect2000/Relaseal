@@ -65,7 +65,7 @@ export const faqs = [
     'Yes. Public repositories can be connected without credentials; private repositories use a read-only GitHub App. Relaseal captures releases, commits, CI runs, checks, artifact digests and SBOM assets.',
   ],
   [
-    "Will GitLab be supported?",
-    'A native GitLab connector is planned. Today, GitLab CI (or any other CI) can register releases and upload SBOMs through the Relaseal API.',
+    "Does it work with GitLab, Bitbucket or Azure DevOps?",
+    'Yes. Native connectors cover GitLab (gitlab.com and self-managed), Bitbucket Cloud and Data Center, Azure DevOps, Gitea/Forgejo and GitHub Enterprise Server, using a read-only access token that is verified and stored encrypted. Webhooks capture each new release; any other CI can push releases and SBOMs through the API.',
   ],
 ];

@@ -507,7 +507,7 @@ export function DemoApp() {
                 </div>
                 <div>
                   <span>Integrations</span>
-                  <strong>GitHub, GitLab, CI/CD — planned</strong>
+                  <strong>Not connected in the demo</strong>
                 </div>
                 <div>
                   <span>Notifications</span>

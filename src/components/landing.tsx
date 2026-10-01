@@ -145,7 +145,7 @@ export function Landing() {
               [
                 "01",
                 "Connect your engineering workflow",
-                "Connect GitHub today, or push releases and SBOMs from any CI through the API. GitLab and Bitbucket connectors are planned.",
+                "Connect GitHub, GitLab, Bitbucket (Cloud and Data Center), Azure DevOps or Gitea/Forgejo — cloud or self-managed — or push releases and SBOMs from any CI through the API.",
               ],
               [
                 "02",

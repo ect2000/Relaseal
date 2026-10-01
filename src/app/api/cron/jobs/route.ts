@@ -5,11 +5,11 @@ import { env } from "@/server/env";
 import { systemDb } from "@/server/db/client";
 import { drainJobs } from "@/server/jobs/runner";
 import { scheduleRescans } from "@/server/services/github-app";
-import { scheduleDeadlineReminders, scheduleSupportExpiryEvents } from "@/server/services/lifecycle";
+import { scheduleDeadlineReminders, scheduleRepositorySyncs, scheduleSupportExpiryEvents } from "@/server/services/lifecycle";
 
 export const maxDuration = 60;
 
-/** Vercel Cron target: retries/drains the job queue and schedules daily vulnerability rescans. */
+/** Vercel Cron target: retries/drains the job queue and schedules vulnerability rescans and repository syncs. */
 export async function GET(req: NextRequest) {
   const secret = env().CRON_SECRET;
   const given = req.headers.get("authorization") ?? "";
@@ -22,6 +22,7 @@ export async function GET(req: NextRequest) {
   const rescans = await scheduleRescans();
   await scheduleSupportExpiryEvents();
   await scheduleDeadlineReminders();
+  const syncs = await scheduleRepositorySyncs();
   const processed = await drainJobs(50_000);
-  return NextResponse.json({ ok: true, rescans, processed });
+  return NextResponse.json({ ok: true, rescans, syncs, processed });
 }

@@ -1,0 +1,747 @@
+{
+ "repo": {
+  "type": "repository",
+  "full_name": "atlassianlabs/atlascode",
+  "links": {
+   "self": {
+    "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode"
+   },
+   "html": {
+    "href": "https://bitbucket.org/atlassianlabs/atlascode"
+   },
+   "avatar": {
+    "href": "https://bytebucket.org/ravatar/%7B7fe83719-6bb0-4ca8-8508-dacc45c4d2ce%7D?ts=2003167"
+   },
+   "pullrequests": {
+    "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/pullrequests"
+   },
+   "commits": {
+    "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commits"
+   },
+   "forks": {
+    "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/forks"
+   },
+   "watchers": {
+    "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/watchers"
+   },
+   "branches": {
+    "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/refs/branches"
+   },
+   "tags": {
+    "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/refs/tags"
+   },
+   "downloads": {
+    "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/downloads"
+   },
+   "source": {
+    "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/src"
+   },
+   "clone": [
+    {
+     "name": "https",
+     "href": "https://bitbucket.org/atlassianlabs/atlascode.git"
+    },
+    {
+     "name": "ssh",
+     "href": "git@bitbucket.org:atlassianlabs/atlascode.git"
+    }
+   ],
+   "issues": {
+    "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/issues"
+   },
+   "hooks": {
+    "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/hooks"
+   }
+  },
+  "name": "atlascode",
+  "slug": "atlascode",
+  "description": "Deprecated / Graveyard -> Please see https://github.com/atlassian/atlascode",
+  "scm": "git",
+  "website": "https://github.com/atlassian/atlascode",
+  "owner": {
+   "display_name": "Atlassian Labs",
+   "links": {
+    "self": {
+     "href": "https://api.bitbucket.org/2.0/workspaces/%7B6f461d1e-a3dd-433b-a0e3-7a69daf6ea47%7D"
+    },
+    "avatar": {
+     "href": "https://bitbucket.org/account/atlassianlabs/avatar/"
+    },
+    "html": {
+     "href": "https://bitbucket.org/%7B6f461d1e-a3dd-433b-a0e3-7a69daf6ea47%7D/"
+    }
+   },
+   "type": "team",
+   "uuid": "{6f461d1e-a3dd-433b-a0e3-7a69daf6ea47}",
+   "username": "atlassianlabs"
+  },
+  "workspace": {
+   "type": "workspace",
+   "uuid": "{6f461d1e-a3dd-433b-a0e3-7a69daf6ea47}",
+   "name": "Atlassian Labs",
+   "slug": "atlassianlabs",
+   "links": {
+    "avatar": {
+     "href": "https://bitbucket.org/workspaces/atlassianlabs/avatar/?ts=1753831943"
+    },
+    "html": {
+     "href": "https://bitbucket.org/atlassianlabs/"
+    },
+    "self": {
+     "href": "https://api.bitbucket.org/2.0/workspaces/atlassianlabs"
+    }
+   }
+  },
+  "is_private": false,
+  "project": {
+   "type": "project",
+   "key": "PI",
+   "uuid": "{a982194c-afc2-4ddf-b913-fc807bb94ea7}",
+   "name": "Partner Integrations",
+   "links": {
+    "self": {
+     "href": "https://api.bitbucket.org/2.0/workspaces/atlassianlabs/projects/PI"
+    },
+    "html": {
+     "href": "https://bitbucket.org/atlassianlabs/workspace/projects/PI"
+    },
+    "avatar": {
+     "href": "https://bitbucket.org/atlassianlabs/workspace/projects/PI/avatar/32?ts=1537552271"
+    }
+   }
+  },
+  "fork_policy": "allow_forks",
+  "created_on": "2018-10-10T17:49:11.453803+00:00",
+  "updated_on": "2026-06-09T22:07:03.503186+00:00",
+  "size": 33405291,
+  "language": "typescript",
+  "uuid": "{7fe83719-6bb0-4ca8-8508-dacc45c4d2ce}",
+  "mainbranch": {
+   "name": "main",
+   "type": "branch"
+  },
+  "override_settings": {
+   "default_merge_strategy": false,
+   "branching_model": false
+  },
+  "parent": null,
+  "enforced_signed_commits": null,
+  "has_issues": true,
+  "has_wiki": false
+ },
+ "tags": {
+  "values": [
+   {
+    "name": "3.0.13",
+    "type": "tag",
+    "message": null,
+    "date": null,
+    "tagger": null,
+    "target": {
+     "type": "commit",
+     "hash": "ae386f37e6f554961a2986b2e77d1a880f54eb4f",
+     "date": "2024-11-19T03:45:27+00:00",
+     "author": {
+      "type": "author",
+      "raw": "Stan Dzhumaev <sdzhumaev@atlassian.com>",
+      "user": {
+       "display_name": "Stan Dzhumaev",
+       "links": {
+        "self": {
+         "href": "https://api.bitbucket.org/2.0/users/%7Bd687d6b2-7655-4da6-8c9f-a261b8233766%7D"
+        },
+        "avatar": {
+         "href": "https://avatar-management--avatars.us-west-2.prod.public.atl-paas.net/initials/SD-3.png"
+        },
+        "html": {
+         "href": "https://bitbucket.org/%7Bd687d6b2-7655-4da6-8c9f-a261b8233766%7D/"
+        }
+       },
+       "type": "user",
+       "uuid": "{d687d6b2-7655-4da6-8c9f-a261b8233766}",
+       "account_id": "712020:caba1b1d-131c-4274-bd00-4d652d289fb8",
+       "nickname": "Stan Dzhumaev"
+      }
+     },
+     "message": "[ARC-3471] chore: 2x worker size in build\n\n(to prevent flakiness when collecting coverage)\n",
+     "links": {
+      "self": {
+       "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commit/ae386f37e6f554961a2986b2e77d1a880f54eb4f"
+      },
+      "html": {
+       "href": "https://bitbucket.org/atlassianlabs/atlascode/commits/ae386f37e6f554961a2986b2e77d1a880f54eb4f"
+      },
+      "diff": {
+       "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/diff/ae386f37e6f554961a2986b2e77d1a880f54eb4f"
+      },
+      "approve": {
+       "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commit/ae386f37e6f554961a2986b2e77d1a880f54eb4f/approve"
+      },
+      "comments": {
+       "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commit/ae386f37e6f554961a2986b2e77d1a880f54eb4f/comments"
+      },
+      "statuses": {
+       "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commit/ae386f37e6f554961a2986b2e77d1a880f54eb4f/statuses"
+      },
+      "patch": {
+       "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/patch/ae386f37e6f554961a2986b2e77d1a880f54eb4f"
+      }
+     },
+     "parents": [
+      {
+       "hash": "5cb78cd0331d3831f6427b8c335f1d4ce30981e3",
+       "links": {
+        "self": {
+         "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commit/5cb78cd0331d3831f6427b8c335f1d4ce30981e3"
+        },
+        "html": {
+         "href": "https://bitbucket.org/atlassianlabs/atlascode/commits/5cb78cd0331d3831f6427b8c335f1d4ce30981e3"
+        }
+       },
+       "type": "commit"
+      }
+     ],
+     "repository": {
+      "type": "repository",
+      "full_name": "atlassianlabs/atlascode",
+      "links": {
+       "self": {
+        "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode"
+       },
+       "html": {
+        "href": "https://bitbucket.org/atlassianlabs/atlascode"
+       },
+       "avatar": {
+        "href": "https://bytebucket.org/ravatar/%7B7fe83719-6bb0-4ca8-8508-dacc45c4d2ce%7D?ts=2003167"
+       }
+      },
+      "name": "atlascode",
+      "uuid": "{7fe83719-6bb0-4ca8-8508-dacc45c4d2ce}"
+     }
+    },
+    "links": {
+     "self": {
+      "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/refs/tags/3.0.13"
+     },
+     "commits": {
+      "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commits/3.0.13"
+     },
+     "html": {
+      "href": "https://bitbucket.org/atlassianlabs/atlascode/commits/tag/3.0.13"
+     }
+    }
+   },
+   {
+    "name": "3.0.11",
+    "type": "tag",
+    "message": "Release version 3.0.11\n",
+    "date": "2024-11-07T06:39:42+00:00",
+    "tagger": {
+     "type": "author",
+     "raw": "Stan Dzhumaev <sdzhumaev@atlassian.com>",
+     "user": {
+      "display_name": "Stan Dzhumaev",
+      "links": {
+       "self": {
+        "href": "https://api.bitbucket.org/2.0/users/%7Bd687d6b2-7655-4da6-8c9f-a261b8233766%7D"
+       },
+       "avatar": {
+        "href": "https://avatar-management--avatars.us-west-2.prod.public.atl-paas.net/initials/SD-3.png"
+       },
+       "html": {
+        "href": "https://bitbucket.org/%7Bd687d6b2-7655-4da6-8c9f-a261b8233766%7D/"
+       }
+      },
+      "type": "user",
+      "uuid": "{d687d6b2-7655-4da6-8c9f-a261b8233766}",
+      "account_id": "712020:caba1b1d-131c-4274-bd00-4d652d289fb8",
+      "nickname": "Stan Dzhumaev"
+     }
+    },
+    "target": {
+     "type": "commit",
+     "hash": "569a351bd0e6defe6f3dc00541ef11a036999ce8",
+     "date": "2024-11-07T06:31:29+00:00",
+     "author": {
+      "type": "author",
+      "raw": "Stan Dzhumaev <sdzhumaev@atlassian.com>",
+      "user": {
+       "display_name": "Stan Dzhumaev",
+       "links": {
+        "self": {
+         "href": "https://api.bitbucket.org/2.0/users/%7Bd687d6b2-7655-4da6-8c9f-a261b8233766%7D"
+        },
+        "avatar": {
+         "href": "https://avatar-management--avatars.us-west-2.prod.public.atl-paas.net/initials/SD-3.png"
+        },
+        "html": {
+         "href": "https://bitbucket.org/%7Bd687d6b2-7655-4da6-8c9f-a261b8233766%7D/"
+        }
+       },
+       "type": "user",
+       "uuid": "{d687d6b2-7655-4da6-8c9f-a261b8233766}",
+       "account_id": "712020:caba1b1d-131c-4274-bd00-4d652d289fb8",
+       "nickname": "Stan Dzhumaev"
+      }
+     },
+     "message": "[ARC-3471] chore: update PAT in the repo\n",
+     "links": {
+      "self": {
+       "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commit/569a351bd0e6defe6f3dc00541ef11a036999ce8"
+      },
+      "html": {
+       "href": "https://bitbucket.org/atlassianlabs/atlascode/commits/569a351bd0e6defe6f3dc00541ef11a036999ce8"
+      },
+      "diff": {
+       "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/diff/569a351bd0e6defe6f3dc00541ef11a036999ce8"
+      },
+      "approve": {
+       "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commit/569a351bd0e6defe6f3dc00541ef11a036999ce8/approve"
+      },
+      "comments": {
+       "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commit/569a351bd0e6defe6f3dc00541ef11a036999ce8/comments"
+      },
+      "statuses": {
+       "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commit/569a351bd0e6defe6f3dc00541ef11a036999ce8/statuses"
+      },
+      "patch": {
+       "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/patch/569a351bd0e6defe6f3dc00541ef11a036999ce8"
+      }
+     },
+     "parents": [
+      {
+       "hash": "68905e2ce63e03b351c400aee84a19efcf0ea966",
+       "links": {
+        "self": {
+         "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commit/68905e2ce63e03b351c400aee84a19efcf0ea966"
+        },
+        "html": {
+         "href": "https://bitbucket.org/atlassianlabs/atlascode/commits/68905e2ce63e03b351c400aee84a19efcf0ea966"
+        }
+       },
+       "type": "commit"
+      }
+     ],
+     "repository": {
+      "type": "repository",
+      "full_name": "atlassianlabs/atlascode",
+      "links": {
+       "self": {
+        "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode"
+       },
+       "html": {
+        "href": "https://bitbucket.org/atlassianlabs/atlascode"
+       },
+       "avatar": {
+        "href": "https://bytebucket.org/ravatar/%7B7fe83719-6bb0-4ca8-8508-dacc45c4d2ce%7D?ts=2003167"
+       }
+      },
+      "name": "atlascode",
+      "uuid": "{7fe83719-6bb0-4ca8-8508-dacc45c4d2ce}"
+     }
+    },
+    "links": {
+     "self": {
+      "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/refs/tags/3.0.11"
+     },
+     "commits": {
+      "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commits/3.0.11"
+     },
+     "html": {
+      "href": "https://bitbucket.org/atlassianlabs/atlascode/commits/tag/3.0.11"
+     }
+    }
+   }
+  ],
+  "pagelen": 3,
+  "size": 96,
+  "page": 1,
+  "next": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/refs/tags?pagelen=3&sort=-target.date&page=2"
+ },
+ "commit": {
+  "type": "commit",
+  "hash": "ae386f37e6f554961a2986b2e77d1a880f54eb4f",
+  "date": "2024-11-19T03:45:27+00:00",
+  "author": {
+   "type": "author",
+   "raw": "Stan Dzhumaev <sdzhumaev@atlassian.com>",
+   "user": {
+    "display_name": "Stan Dzhumaev",
+    "links": {
+     "self": {
+      "href": "https://api.bitbucket.org/2.0/users/%7Bd687d6b2-7655-4da6-8c9f-a261b8233766%7D"
+     },
+     "avatar": {
+      "href": "https://avatar-management--avatars.us-west-2.prod.public.atl-paas.net/initials/SD-3.png"
+     },
+     "html": {
+      "href": "https://bitbucket.org/%7Bd687d6b2-7655-4da6-8c9f-a261b8233766%7D/"
+     }
+    },
+    "type": "user",
+    "uuid": "{d687d6b2-7655-4da6-8c9f-a261b8233766}",
+    "account_id": "712020:caba1b1d-131c-4274-bd00-4d652d289fb8",
+    "nickname": "Stan Dzhumaev"
+   }
+  },
+  "message": "[ARC-3471] chore: 2x worker size in build\n\n(to prevent flakiness when collecting coverage)\n",
+  "summary": {
+   "type": "rendered",
+   "raw": "[ARC-3471] chore: 2x worker size in build\n\n(to prevent flakiness when collecting coverage)\n",
+   "markup": "markdown",
+   "html": "<p>[<a rel=\"nofollow\" href=\"https://hello.atlassian.net/browse/ARC-3471\" target=\"_blank\" data-module-key=\"dvcs-connector-issue-key-linker\" data-link-key=\"dvcs-connector-issue-key-linker\" data-app-key=\"jira-bitbucket-connector-plugin.1202c5f7-2db8-3476-90b9-79417ee44946\" data-principal-uuid=\"{6f461d1e-a3dd-433b-a0e3-7a69daf6ea47}\" class=\"ap-connect-dialog\">ARC-3471</a>] chore: 2x worker size in build</p>\n<p>(to prevent flakiness when collecting coverage)</p>"
+  },
+  "links": {
+   "self": {
+    "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commit/ae386f37e6f554961a2986b2e77d1a880f54eb4f"
+   },
+   "html": {
+    "href": "https://bitbucket.org/atlassianlabs/atlascode/commits/ae386f37e6f554961a2986b2e77d1a880f54eb4f"
+   },
+   "diff": {
+    "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/diff/ae386f37e6f554961a2986b2e77d1a880f54eb4f"
+   },
+   "approve": {
+    "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commit/ae386f37e6f554961a2986b2e77d1a880f54eb4f/approve"
+   },
+   "comments": {
+    "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commit/ae386f37e6f554961a2986b2e77d1a880f54eb4f/comments"
+   },
+   "statuses": {
+    "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commit/ae386f37e6f554961a2986b2e77d1a880f54eb4f/statuses"
+   },
+   "patch": {
+    "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/patch/ae386f37e6f554961a2986b2e77d1a880f54eb4f"
+   }
+  },
+  "parents": [
+   {
+    "hash": "5cb78cd0331d3831f6427b8c335f1d4ce30981e3",
+    "links": {
+     "self": {
+      "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commit/5cb78cd0331d3831f6427b8c335f1d4ce30981e3"
+     },
+     "html": {
+      "href": "https://bitbucket.org/atlassianlabs/atlascode/commits/5cb78cd0331d3831f6427b8c335f1d4ce30981e3"
+     }
+    },
+    "type": "commit"
+   }
+  ],
+  "rendered": {
+   "message": {
+    "type": "rendered",
+    "raw": "[ARC-3471] chore: 2x worker size in build\n\n(to prevent flakiness when collecting coverage)\n",
+    "markup": "markdown",
+    "html": "<p>[<a rel=\"nofollow\" href=\"https://hello.atlassian.net/browse/ARC-3471\" target=\"_blank\" data-module-key=\"dvcs-connector-issue-key-linker\" data-link-key=\"dvcs-connector-issue-key-linker\" data-app-key=\"jira-bitbucket-connector-plugin.1202c5f7-2db8-3476-90b9-79417ee44946\" data-principal-uuid=\"{6f461d1e-a3dd-433b-a0e3-7a69daf6ea47}\" class=\"ap-connect-dialog\">ARC-3471</a>] chore: 2x worker size in build</p>\n<p>(to prevent flakiness when collecting coverage)</p>"
+   }
+  },
+  "repository": {
+   "type": "repository",
+   "full_name": "atlassianlabs/atlascode",
+   "links": {
+    "self": {
+     "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode"
+    },
+    "html": {
+     "href": "https://bitbucket.org/atlassianlabs/atlascode"
+    },
+    "avatar": {
+     "href": "https://bytebucket.org/ravatar/%7B7fe83719-6bb0-4ca8-8508-dacc45c4d2ce%7D?ts=2003167"
+    }
+   },
+   "name": "atlascode",
+   "uuid": "{7fe83719-6bb0-4ca8-8508-dacc45c4d2ce}"
+  },
+  "participants": []
+ },
+ "pipelines": {
+  "page": 1,
+  "values": [
+   {
+    "uuid": "{92059ecf-838e-4061-915b-f1b57076f947}",
+    "pipeline_request_uuid": "{92059ecf-838e-4061-915b-f1b57076f947}",
+    "repository": {
+     "type": "repository",
+     "full_name": "atlassianlabs/atlascode",
+     "links": {
+      "self": {
+       "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode"
+      },
+      "html": {
+       "href": "https://bitbucket.org/atlassianlabs/atlascode"
+      },
+      "avatar": {
+       "href": "https://bytebucket.org/ravatar/%7B7fe83719-6bb0-4ca8-8508-dacc45c4d2ce%7D?ts=2003167"
+      }
+     },
+     "name": "atlascode",
+     "uuid": "{7fe83719-6bb0-4ca8-8508-dacc45c4d2ce}"
+    },
+    "state": {
+     "name": "COMPLETED",
+     "type": "pipeline_state_completed",
+     "result": {
+      "name": "SUCCESSFUL",
+      "type": "pipeline_state_completed_successful"
+     }
+    },
+    "build_number": 4455,
+    "creator": {
+     "type": "app_user",
+     "links": {
+      "avatar": {
+       "href": "https://avatar-management--avatars.us-west-2.prod.public.atl-paas.net/712020:0ce54ba4-841e-47d9-943e-872f93f78020/5201c474-c708-4666-9fa9-6f86163ad99f/128"
+      }
+     },
+     "created_on": "2025-03-05T04:56:12.185999+00:00",
+     "display_name": "Rovo Dev",
+     "uuid": "{385f33f5-2ded-45a2-ab94-281e34d98cdb}",
+     "account_id": "712020:0ce54ba4-841e-47d9-943e-872f93f78020",
+     "account_status": "active",
+     "kind": "atlassian_app",
+     "ai_agent": true
+    },
+    "created_on": "2026-06-09T21:59:54.675987389Z",
+    "completed_on": "2026-06-09T22:00:19.874910998Z",
+    "target": {
+     "selector": {
+      "type": "branches",
+      "pattern": "**"
+     },
+     "commit": {
+      "hash": "31b8ff8dad0a49a75e6148b1a274f43191aabb77",
+      "links": {
+       "self": {
+        "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commit/31b8ff8dad0a49a75e6148b1a274f43191aabb77"
+       },
+       "html": {
+        "href": "https://bitbucket.org/atlassianlabs/atlascode/commits/31b8ff8dad0a49a75e6148b1a274f43191aabb77"
+       }
+      },
+      "type": "commit"
+     },
+     "ref_type": "branch",
+     "ref_name": "feature/VULN-1872862-test-shell-injection",
+     "type": "pipeline_ref_target"
+    },
+    "trigger": {
+     "name": "PUSH",
+     "type": "pipeline_trigger_push"
+    },
+    "run_number": 1,
+    "run_creation_date": "2026-06-09T21:59:54.686771877Z",
+    "duration_in_seconds": 4,
+    "build_seconds_used": 3,
+    "first_successful": false,
+    "expired": false,
+    "links": {
+     "self": {
+      "href": "https://api.bitbucket.org/2.0/repositories/%7B6f461d1e-a3dd-433b-a0e3-7a69daf6ea47%7D/%7B7fe83719-6bb0-4ca8-8508-dacc45c4d2ce%7D/pipelines/%7B92059ecf-838e-4061-915b-f1b57076f947%7D"
+     },
+     "steps": {
+      "href": "https://api.bitbucket.org/2.0/repositories/%7B6f461d1e-a3dd-433b-a0e3-7a69daf6ea47%7D/%7B7fe83719-6bb0-4ca8-8508-dacc45c4d2ce%7D/pipelines/%7B92059ecf-838e-4061-915b-f1b57076f947%7D/steps"
+     }
+    },
+    "has_variables": false,
+    "labels": {},
+    "type": "pipeline"
+   },
+   {
+    "uuid": "{c90741d5-8e31-4789-9523-8adc31e68066}",
+    "pipeline_request_uuid": "{c90741d5-8e31-4789-9523-8adc31e68066}",
+    "repository": {
+     "type": "repository",
+     "full_name": "atlassianlabs/atlascode",
+     "links": {
+      "self": {
+       "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode"
+      },
+      "html": {
+       "href": "https://bitbucket.org/atlassianlabs/atlascode"
+      },
+      "avatar": {
+       "href": "https://bytebucket.org/ravatar/%7B7fe83719-6bb0-4ca8-8508-dacc45c4d2ce%7D?ts=2003167"
+      }
+     },
+     "name": "atlascode",
+     "uuid": "{7fe83719-6bb0-4ca8-8508-dacc45c4d2ce}"
+    },
+    "state": {
+     "name": "COMPLETED",
+     "type": "pipeline_state_completed",
+     "result": {
+      "name": "SUCCESSFUL",
+      "type": "pipeline_state_completed_successful"
+     }
+    },
+    "build_number": 4454,
+    "creator": {
+     "type": "app_user",
+     "links": {
+      "avatar": {
+       "href": "https://avatar-management--avatars.us-west-2.prod.public.atl-paas.net/712020:0ce54ba4-841e-47d9-943e-872f93f78020/5201c474-c708-4666-9fa9-6f86163ad99f/128"
+      }
+     },
+     "created_on": "2025-03-05T04:56:12.185999+00:00",
+     "display_name": "Rovo Dev",
+     "uuid": "{385f33f5-2ded-45a2-ab94-281e34d98cdb}",
+     "account_id": "712020:0ce54ba4-841e-47d9-943e-872f93f78020",
+     "account_status": "active",
+     "kind": "atlassian_app",
+     "ai_agent": true
+    },
+    "created_on": "2026-05-11T23:15:37.709870555Z",
+    "completed_on": "2026-05-11T23:24:45.723242372Z",
+    "target": {
+     "selector": {
+      "type": "default"
+     },
+     "commit": {
+      "hash": "c5e44c05d1865eabdc8af0564677b67758392261",
+      "links": {
+       "self": {
+        "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commit/c5e44c05d1865eabdc8af0564677b67758392261"
+       },
+       "html": {
+        "href": "https://bitbucket.org/atlassianlabs/atlascode/commits/c5e44c05d1865eabdc8af0564677b67758392261"
+       }
+      },
+      "type": "commit"
+     },
+     "ref_type": "branch",
+     "ref_name": "autodevnext/VULN-1869774-remote-code-execution-via-html-injection-in-mention-autocomplete-",
+     "type": "pipeline_ref_target"
+    },
+    "trigger": {
+     "name": "PUSH",
+     "type": "pipeline_trigger_push"
+    },
+    "run_number": 1,
+    "run_creation_date": "2026-05-11T23:15:37.715766198Z",
+    "duration_in_seconds": 530,
+    "build_seconds_used": 1060,
+    "first_successful": false,
+    "expired": false,
+    "links": {
+     "self": {
+      "href": "https://api.bitbucket.org/2.0/repositories/%7B6f461d1e-a3dd-433b-a0e3-7a69daf6ea47%7D/%7B7fe83719-6bb0-4ca8-8508-dacc45c4d2ce%7D/pipelines/%7Bc90741d5-8e31-4789-9523-8adc31e68066%7D"
+     },
+     "steps": {
+      "href": "https://api.bitbucket.org/2.0/repositories/%7B6f461d1e-a3dd-433b-a0e3-7a69daf6ea47%7D/%7B7fe83719-6bb0-4ca8-8508-dacc45c4d2ce%7D/pipelines/%7Bc90741d5-8e31-4789-9523-8adc31e68066%7D/steps"
+     }
+    },
+    "has_variables": false,
+    "labels": {},
+    "type": "pipeline"
+   }
+  ],
+  "size": 4455,
+  "next": "https://api.bitbucket.org/2.0/repositories/%7B6f461d1e-a3dd-433b-a0e3-7a69daf6ea47%7D/%7B7fe83719-6bb0-4ca8-8508-dacc45c4d2ce%7D/pipelines/?page=2&pagelen=2&sort=-created_on",
+  "pagelen": 2
+ },
+ "statuses": {
+  "values": [
+   {
+    "key": "1002224594",
+    "type": "build",
+    "state": "SUCCESSFUL",
+    "name": "Pipeline #4413 for AXON-3-use-node-20",
+    "refname": "AXON-3-use-node-20",
+    "commit": {
+     "hash": "ae386f37e6f554961a2986b2e77d1a880f54eb4f",
+     "links": {
+      "self": {
+       "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commit/ae386f37e6f554961a2986b2e77d1a880f54eb4f"
+      },
+      "html": {
+       "href": "https://bitbucket.org/atlassianlabs/atlascode/commits/ae386f37e6f554961a2986b2e77d1a880f54eb4f"
+      }
+     },
+     "type": "commit"
+    },
+    "url": "https://bitbucket.org/atlassianlabs/atlascode/addon/pipelines/home#!/results/4413",
+    "repository": {
+     "type": "repository",
+     "full_name": "atlassianlabs/atlascode",
+     "links": {
+      "self": {
+       "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode"
+      },
+      "html": {
+       "href": "https://bitbucket.org/atlassianlabs/atlascode"
+      },
+      "avatar": {
+       "href": "https://bytebucket.org/ravatar/%7B7fe83719-6bb0-4ca8-8508-dacc45c4d2ce%7D?ts=2003167"
+      }
+     },
+     "name": "atlascode",
+     "uuid": "{7fe83719-6bb0-4ca8-8508-dacc45c4d2ce}"
+    },
+    "description": "",
+    "created_on": "2024-11-19T03:46:23.015630+00:00",
+    "updated_on": "2024-11-19T03:52:43.114738+00:00",
+    "links": {
+     "self": {
+      "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commit/ae386f37e6f554961a2986b2e77d1a880f54eb4f/statuses/build/1002224594"
+     },
+     "commit": {
+      "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commit/ae386f37e6f554961a2986b2e77d1a880f54eb4f"
+     }
+    }
+   },
+   {
+    "key": "-654469355",
+    "type": "build",
+    "state": "SUCCESSFUL",
+    "name": "Pipeline #4416 for atlascode-spike-main",
+    "refname": "atlascode-spike-main",
+    "commit": {
+     "hash": "ae386f37e6f554961a2986b2e77d1a880f54eb4f",
+     "links": {
+      "self": {
+       "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commit/ae386f37e6f554961a2986b2e77d1a880f54eb4f"
+      },
+      "html": {
+       "href": "https://bitbucket.org/atlassianlabs/atlascode/commits/ae386f37e6f554961a2986b2e77d1a880f54eb4f"
+      }
+     },
+     "type": "commit"
+    },
+    "url": "https://bitbucket.org/atlassianlabs/atlascode/addon/pipelines/home#!/results/4416",
+    "repository": {
+     "type": "repository",
+     "full_name": "atlassianlabs/atlascode",
+     "links": {
+      "self": {
+       "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode"
+      },
+      "html": {
+       "href": "https://bitbucket.org/atlassianlabs/atlascode"
+      },
+      "avatar": {
+       "href": "https://bytebucket.org/ravatar/%7B7fe83719-6bb0-4ca8-8508-dacc45c4d2ce%7D?ts=2003167"
+      }
+     },
+     "name": "atlascode",
+     "uuid": "{7fe83719-6bb0-4ca8-8508-dacc45c4d2ce}"
+    },
+    "description": "",
+    "created_on": "2024-11-20T18:13:04.966011+00:00",
+    "updated_on": "2024-11-20T18:20:36.790783+00:00",
+    "links": {
+     "self": {
+      "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commit/ae386f37e6f554961a2986b2e77d1a880f54eb4f/statuses/build/-654469355"
+     },
+     "commit": {
+      "href": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commit/ae386f37e6f554961a2986b2e77d1a880f54eb4f"
+     }
+    }
+   }
+  ],
+  "pagelen": 3,
+  "size": 4,
+  "page": 1,
+  "next": "https://api.bitbucket.org/2.0/repositories/atlassianlabs/atlascode/commit/ae386f37e6f554961a2986b2e77d1a880f54eb4f/statuses?pagelen=3&page=2"
+ }
+}

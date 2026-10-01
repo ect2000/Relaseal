@@ -63,6 +63,7 @@ export async function productRepositories(tx: Tx, productId: string) {
       syncError: repositories.syncError,
       status: repositories.status,
       mode: providerConnections.mode,
+      connection: providerConnections.displayName,
     })
     .from(repositories)
     .innerJoin(providerConnections, eq(providerConnections.id, repositories.connectionId))

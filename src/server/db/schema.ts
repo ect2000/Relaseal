@@ -96,13 +96,18 @@ export const providerConnections = rs.table("provider_connections", {
   id: uuid("id").primaryKey().defaultRandom(),
   organizationId: orgId(),
   provider: text("provider").notNull(),
-  mode: text("mode").$type<"public" | "github_app">().notNull(),
+  mode: text("mode").$type<"public" | "github_app" | "token">().notNull(),
   displayName: text("display_name").notNull(),
   externalAccount: text("external_account"),
   installationId: bigint("installation_id", { mode: "number" }),
   status: text("status").notNull().default("active"),
   createdBy: uuid("created_by"),
   createdAt: ts("created_at").notNull().defaultNow(),
+  baseUrl: text("base_url"),
+  credentialsEnc: text("credentials_enc"),
+  webhookSecretEnc: text("webhook_secret_enc"),
+  lastVerifiedAt: ts("last_verified_at"),
+  lastError: text("last_error"),
 });
 
 export const repositories = rs.table("repositories", {

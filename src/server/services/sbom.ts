@@ -70,7 +70,7 @@ export async function importSbom(
   actor: Actor,
   releaseId: string,
   raw: string,
-  origin: { source: "upload" | "release_asset"; sourceRef: string; sourceUrl?: string | null },
+  origin: { source: "upload" | "release_asset"; sourceRef: string; sourceUrl?: string | null; provider?: string },
 ) {
   if (raw.length > SBOM_MAX_BYTES) throw new ServiceError("SBOM exceeds the 50 MB limit.");
   const rawSha256 = createHash("sha256").update(raw).digest("hex");
@@ -126,7 +126,7 @@ export async function importSbom(
       releaseId,
       type: "SBOM",
       title: `${parsed.format === "cyclonedx" ? "CycloneDX" : "SPDX"} SBOM (${parsed.components.length} components)`,
-      source: origin.source === "upload" ? "upload" : "github",
+      source: origin.source === "upload" ? "upload" : (origin.provider ?? "github"),
       sourceType: `${parsed.format}_json`,
       externalId: rawSha256,
       sourceUrl: origin.sourceUrl ?? null,

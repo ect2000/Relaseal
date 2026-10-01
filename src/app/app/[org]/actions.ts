@@ -42,10 +42,11 @@ export async function connectRepositoryAction(slug: string, productId: string, _
   return run(slug, "product.write", async (_ctx, actor) => {
     const connectionId = text(data, "connectionId", 64) || null;
     if (connectionId) {
-      // Repositories reachable through the GitHub App may be private: admins decide which are tracked.
+      // Repositories reachable through the GitHub App or a token connection may be private:
+      // admins decide which are tracked.
       const [conn] = await withOrg(actor.orgId, (tx) => tx.select({ mode: providerConnections.mode }).from(providerConnections).where(eq(providerConnections.id, uuid(connectionId))));
-      if (conn?.mode === "github_app" && !can(actor.role!, "org.manage"))
-        throw new ServiceError("Only admins can connect repositories through the GitHub App.", "forbidden");
+      if (conn && conn.mode !== "public" && !can(actor.role!, "org.manage"))
+        throw new ServiceError("Only admins can connect repositories through an integration.", "forbidden");
     }
     const repo = await connectRepository(actor, uuid(productId), text(data, "repository", 300), connectionId ? uuid(connectionId) : null, providerFor);
     return `Connected ${repo.fullName}. Discovering releases…`;

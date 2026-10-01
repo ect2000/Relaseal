@@ -3,7 +3,7 @@
 Relaseal is one Next.js (App Router) application on Vercel backed by PostgreSQL. No microservices, no queue broker, no graph database. The design goal is a **provider-independent Product Evidence Graph** that every compliance view is derived from.
 
 ```
- GitHub / (GitLab, Bitbucket… later)        OSV.dev            Users
+ GitHub · GitLab · Bitbucket · Azure DevOps · Gitea        OSV.dev            Users
           │ RepositoryProvider/CIProvider      │ VulnerabilityProvider │ server actions
           ▼                                    ▼                       ▼
  ┌──────────────────────── src/server/services ─────────────────────────────┐

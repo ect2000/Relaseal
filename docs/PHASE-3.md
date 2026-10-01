@@ -27,6 +27,6 @@ This makes Relaseal provider-agnostic today: GitLab CI, Jenkins, Azure Pipelines
 ## Not built (deliberately)
 
 - Additional frameworks (demand-driven).
-- Native GitLab/Bitbucket/Azure DevOps connectors (API covers intake; connectors follow pilot demand).
+- ~~Native GitLab/Bitbucket/Azure DevOps connectors~~ — shipped after Phase 3; see PROVIDERS.md.
 - SSO/SCIM, fine-grained RBAC, billing.
 - Public API write operations beyond release/SBOM intake (decisions and approvals stay human, in the UI).

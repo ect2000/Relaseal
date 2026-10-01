@@ -9,10 +9,10 @@ Relaseal stores evidence that customers may rely on in front of auditors and mar
 | Tenant data | Cross-tenant read/write (IDOR, forgotten filter) | Org from slug + membership; RLS on every tenant table via `SET LOCAL ROLE relaseal_app` + `app.org_id`; fail-closed without context |
 | Decisions, approvals, audit | Silent rewrite | Append-only triggers for every role, no DELETE grants, column-level UPDATE grants, hash-chained audit log with per-org sequence |
 | Evidence meaning | Weakening policy or evidence after approval | Digest covers evidence content and the evidence policy; approvals bind to a digest; stale approvals are shown |
-| Provider credentials | Leakage | GitHub App installation tokens minted per request, memory-only; never logged (redacting logger), never sent to the browser |
-| Ingestion | SSRF, parser abuse, DoS | Fixed API hosts, validated coordinates, single allow-listed redirect for assets without credentials, size caps while streaming, SBOM depth/count/size limits, per-org pending-job cap, fair claiming |
+| Provider credentials | Leakage | GitHub App installation tokens minted per request, memory-only. Token connections (GitLab, Bitbucket, Azure DevOps, Gitea, GHES): verified before saving, sealed with AES-256-GCM, never selected for display, wiped on disconnect; admin-only (`org.manage`). Never logged (redacting logger), never sent to the browser |
+| Ingestion | SSRF, parser abuse, DoS | Fixed API hosts for SaaS; customer-supplied hosts validated (https, no private/internal targets) and every connection's resolved addresses checked at connect time (DNS-rebinding safe; opt-out only for self-hosted via `ALLOW_PRIVATE_PROVIDER_HOSTS`); API calls pinned to the connection origin without redirects; credentials never forwarded to other origins; validated coordinates, single allow-listed redirect for assets without credentials, size caps while streaming, SBOM depth/count/size limits, per-org pending-job cap, fair claiming |
 | Accounts | Credential stuffing, enumeration | scrypt, rate limits per IP and per (email, IP), uniform login errors, invitation-based membership |
-| Webhooks | Spoofing, replay | HMAC-SHA256 over raw body (constant time), delivery-id idempotency, state-changing events re-verified with GitHub |
+| Webhooks | Spoofing, replay, cross-tenant effects | HMAC-SHA256 over raw body or per-connection secret token (constant time), delivery-id idempotency, state-changing GitHub App events re-verified with GitHub; token-connection webhooks are scoped to one connection's repositories and secrets are rotatable |
 
 ## Controls in place
 

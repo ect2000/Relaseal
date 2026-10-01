@@ -49,14 +49,27 @@ const enc = (ref: string) => ref.split("/").map(encodeURIComponent).join("/");
 
 export class GitHubProvider implements SourceProvider {
   readonly id = "github" as const;
+  /** apiBase: https://api.github.com, or https://<host>/api/v3 for GitHub Enterprise Server. */
   constructor(
     private token: TokenSource,
     private fetchImpl: Fetch = fetch,
+    private apiBase: string = GITHUB_API,
   ) {}
+
+  async verify() {
+    const u = await this.json<{ login?: string }>("/user");
+    return { account: u.login ?? null };
+  }
+
+  async listRepositories(query: string, limit: number): Promise<NormalizedRepository[]> {
+    const rows = await this.json<Record<string, unknown>[]>("/user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator,organization_member");
+    const q = query.toLowerCase();
+    return rows.map(normalizeRepository).filter((r) => !q || r.fullName.toLowerCase().includes(q)).slice(0, limit);
+  }
 
   private async request(path: string, init: RequestInit & { allow404?: boolean } = {}): Promise<Response> {
     const token = await this.token();
-    const res = await networkCall("GitHub", () => this.fetchImpl(`${GITHUB_API}${path}`, {
+    const res = await networkCall("GitHub", () => this.fetchImpl(`${this.apiBase}${path}`, {
       ...init,
       headers: {
         Accept: "application/vnd.github+json",
@@ -150,7 +163,8 @@ export class GitHubProvider implements SourceProvider {
     if (res.status >= 300 && res.status < 400) {
       const location = res.headers.get("location");
       const target = location ? new URL(location) : null;
-      if (!target || target.protocol !== "https:" || !ASSET_HOSTS.some((h) => h.test(target.hostname)))
+      const ownHost = this.apiBase !== GITHUB_API && target?.hostname === new URL(this.apiBase).hostname;
+      if (!target || target.protocol !== "https:" || !(ownHost || ASSET_HOSTS.some((h) => h.test(target.hostname))))
         throw new ProviderError("Unexpected asset download redirect");
       // Signed URL: no credentials forwarded to the storage host.
       body = await networkCall("GitHub asset storage", () => this.fetchImpl(target, { signal: AbortSignal.timeout(60000), cache: "no-store", redirect: "error" }));

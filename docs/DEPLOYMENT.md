@@ -26,9 +26,11 @@ npm run build && E2E_DATABASE_URL=postgres://relaseal@localhost:54329/relaseal_e
 1. **Database.** Create a Supabase project (EU region for EU customers). Run migrations with the *direct* connection string as the `postgres` role:
    `DATABASE_URL=<direct url> npm run db:migrate`. The migration creates schema `relaseal`, role `relaseal_app`, RLS policies, triggers, and revokes `anon`/`authenticated`.
 2. **Runtime connection.** Set `DATABASE_URL` in Vercel to the *pooled* transaction-mode URL (port 6543). `prepare: false` is already configured.
-3. **Secrets.** `APP_SECRET` (32+ random chars; also encrypts TOTP and webhook secrets — rotating it requires re-enrolment), `CRON_SECRET` (Vercel sends it as `Authorization: Bearer`), `ALLOW_SIGNUP=false` for invitation-only pilots.
+3. **Secrets.** `APP_SECRET` (32+ random chars; also encrypts provider tokens, TOTP and webhook secrets — rotating it requires re-entering provider tokens and re-enrolling 2FA), `CRON_SECRET` (Vercel sends it as `Authorization: Bearer`), `ALLOW_SIGNUP=false` for invitation-only pilots.
 4. **GitHub App** (optional but needed for private repos): create an App with the permissions and URLs in `PROVIDERS.md`, then set `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_WEBHOOK_SECRET`.
-5. **Cron.** `vercel.json` schedules `/api/cron/jobs` daily (Hobby limit). On Pro, change to `*/5 * * * *` for faster retries; normal processing already happens immediately via `after()`.
+5. **Cron.** `vercel.json` schedules `/api/cron/jobs` daily (Hobby limit). On Pro, change to `*/5 * * * *` for faster retries and the 6-hourly repository sync fallback; normal processing already happens immediately via `after()` and webhooks.
+   GitLab, Bitbucket, Azure DevOps, Gitea/Forgejo and GitHub Enterprise need no server configuration: admins connect them in Settings → Integrations (see `PROVIDERS.md`). The deployment must be reachable from the code host for webhooks (`/api/webhooks/{provider}/{connection}`).
+   Self-hosted with a Git server on a private network (e.g. Bitbucket Data Center at `10.x`): set `ALLOW_PRIVATE_PROVIDER_HOSTS=true`. Leave it `false` on any multi-tenant deployment — it disables the SSRF protection for provider URLs.
 6. Deploy, sign up the operator account, create the organization, then set `ALLOW_SIGNUP=false` if desired.
 
 Without `DATABASE_URL` the public site runs exactly as before and `/app` returns 404 / `/login` explains the workspace is not configured.
@@ -46,13 +48,14 @@ See `.env.example` — every variable is documented there. Missing optional inte
 | `DATABASE_URL` | Product workspace disabled; marketing site and demo work |
 | GitHub App variables | Only public repositories; Settings shows "not configured" |
 | `GITHUB_PUBLIC_TOKEN` | Public mode limited to 60 GitHub API requests/hour per server IP |
+| `ALLOW_PRIVATE_PROVIDER_HOSTS` | (default) Code hosts on private/internal addresses are refused |
 | `CRON_SECRET` | `/api/cron/jobs` returns 401; jobs still run via `after()` |
 | `AI_PROVIDER` | Assistant answers deterministically; AI drafts hidden |
 | `RESEND_API_KEY` / `EMAIL_FROM` | No email notifications (webhooks still work) |
 
 ## Operations
 
-- Logs are single-line JSON (`event` field): `job.succeeded`, `job.failed`, `webhook.processed`, `webhook.bad_signature`, `auth.login_failed`, `action.failed`. Sensitive keys are redacted.
+- Logs are single-line JSON (`event` field): `job.succeeded`, `job.failed`, `webhook.processed` (with `provider`), `webhook.bad_signature`, `repository_syncs.scheduled`, `auth.login_failed`, `action.failed`. Sensitive keys are redacted.
 - Failed jobs (last 7 days) are listed on the organization overview. Jobs retry with exponential backoff (30 s → 1 h, 5 attempts).
 - Audit chain: `select relaseal.verify_audit_chain('<org uuid>')` returns `null` when intact.
 - Backups: rely on Supabase PITR; evidence is designed to be retained for years (`EVIDENCE-MODEL.md`).

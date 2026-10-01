@@ -15,7 +15,9 @@ import {
 } from "../db/schema";
 import { classifyCheck } from "../domain/checks";
 import { parseRepoInput } from "../providers/github/provider";
-import { ProviderError, type NormalizedAsset, type NormalizedRelease, type SourceProvider } from "../providers/types";
+import { parseRepoRef, providerMeta } from "../providers/registry";
+import { webUrl } from "../providers/base";
+import { ProviderError, type NormalizedAsset, type NormalizedRelease, type ProviderId, type RepoRef, type SourceProvider } from "../providers/types";
 import { enqueue } from "../jobs/queue";
 import { audit, captureEvidence, ServiceError, type Actor } from "./core";
 import { importSbom, pickSbomAsset } from "./sbom";
@@ -29,7 +31,14 @@ const HASH_DOWNLOAD_LIMIT = 50 * 1024 * 1024;
 const SBOM_DOWNLOAD_LIMIT = 50 * 1024 * 1024;
 // Public (unauthenticated) mode shares GitHub's 60 requests/hour budget, so the initial
 // discovery is kept small; older releases can still be added by tag.
-const SYNC_RELEASE_LIMIT = { public: 5, github_app: 30 } as const;
+const SYNC_RELEASE_LIMIT = { public: 5, github_app: 30, token: 30 } as const;
+
+/** Evidence source labels per provider (GitHub keeps its historical names). */
+export function evidenceSource(provider: string) {
+  if (provider === "github")
+    return { label: "GitHub", release: "github_release", run: "github_actions_run", check: "github_check_run", asset: "github_release_asset" };
+  return { label: providerMeta(provider)?.label ?? provider, release: `${provider}_release`, run: `${provider}_ci_run`, check: `${provider}_status`, asset: `${provider}_release_asset` };
+}
 
 export async function connectRepository(
   actor: Actor,
@@ -38,8 +47,6 @@ export async function connectRepository(
   connectionId: string | null,
   factory: ProviderFactory,
 ) {
-  const ref = parseRepoInput(repoInput);
-  if (!ref) throw new ServiceError("Enter a GitHub repository as owner/name or its github.com URL.");
   // Resolve or create the connection (tenant scoped).
   const conn = await withOrg(actor.orgId, async (tx) => {
     const [p] = await tx.select({ id: products.id }).from(products).where(eq(products.id, productId)).limit(1);
@@ -53,6 +60,7 @@ export async function connectRepository(
       if (!c) throw new ServiceError("Connection not found.", "not_found");
       return c;
     }
+    if (!parseRepoInput(repoInput)) throw new ServiceError("Enter a GitHub repository as owner/name or its github.com URL.");
     const [existing] = await tx
       .select()
       .from(providerConnections)
@@ -66,6 +74,14 @@ export async function connectRepository(
     await audit(tx, actor, "integration.connected", "provider_connection", created.id, { provider: "github", mode: "public" });
     return created;
   });
+  let ref: RepoRef | null;
+  if (conn.mode === "token") {
+    ref = parseRepoRef(conn.provider as ProviderId, repoInput, conn.baseUrl ?? "");
+    if (!ref) throw new ServiceError(`Enter the repository as ${providerMeta(conn.provider)?.repoHint ?? "owner/name"} (on ${conn.baseUrl}).`);
+  } else {
+    ref = parseRepoInput(repoInput);
+    if (!ref) throw new ServiceError("Enter a GitHub repository as owner/name or its github.com URL.");
+  }
   const provider = factory(conn);
   let repo;
   try {
@@ -75,9 +91,12 @@ export async function connectRepository(
       throw new ServiceError(
         conn.mode === "public"
           ? "Repository not found. Public mode only reads public repositories; install the GitHub App for private ones."
-          : "Repository not found or not included in the GitHub App installation.",
+          : conn.mode === "token"
+            ? "Repository not found, or not visible to this connection's token."
+            : "Repository not found or not included in the GitHub App installation.",
         "not_found",
       );
+    if (e instanceof ProviderError) throw new ServiceError(e.message, "unavailable");
     throw e;
   }
   if (repo.isPrivate && conn.mode === "public") throw new ServiceError("Private repositories require the GitHub App connection.");
@@ -94,7 +113,7 @@ export async function connectRepository(
         name: repo.name,
         fullName: repo.fullName,
         defaultBranch: repo.defaultBranch,
-        htmlUrl: repo.htmlUrl,
+        htmlUrl: webUrl(repo.htmlUrl),
         isPrivate: repo.isPrivate,
       })
       .onConflictDoUpdate({
@@ -132,6 +151,8 @@ export async function syncRepository(actor: Actor, repositoryId: string, factory
     await withOrg(actor.orgId, (tx) =>
       tx.update(repositories).set({ syncError: e instanceof ProviderError || e instanceof ServiceError ? e.message.slice(0, 500) : "Sync failed (logged)" }).where(eq(repositories.id, repo.id)),
     );
+    if (conn.mode === "token" && e instanceof ProviderError && (e.status === 401 || e.status === 403))
+      await withOrg(actor.orgId, (tx) => tx.update(providerConnections).set({ lastError: e.message.slice(0, 300) }).where(eq(providerConnections.id, conn.id)));
     throw e;
   }
   return withOrg(actor.orgId, async (tx) => {
@@ -151,7 +172,7 @@ export async function syncRepository(actor: Actor, repositoryId: string, factory
           publishedAt: r.publishedAt,
           isPrerelease: r.isPrerelease,
           source: "provider",
-          htmlUrl: r.htmlUrl,
+          htmlUrl: webUrl(r.htmlUrl),
         })
         .onConflictDoNothing()
         .returning({ id: releases.id });
@@ -275,18 +296,19 @@ export async function collectRelease(actor: Actor, releaseId: string, factory: P
         commitSha: commit.sha,
         lastCollectedAt: new Date(),
         ...(providerRelease
-          ? { name: providerRelease.name, publishedAt: providerRelease.publishedAt ?? rel.publishedAt, htmlUrl: providerRelease.htmlUrl, providerReleaseId: providerRelease.externalId, isPrerelease: providerRelease.isPrerelease }
+          ? { name: providerRelease.name, publishedAt: providerRelease.publishedAt ?? rel.publishedAt, htmlUrl: webUrl(providerRelease.htmlUrl), providerReleaseId: providerRelease.externalId, isPrerelease: providerRelease.isPrerelease }
           : {}),
       })
       .where(eq(releases.id, rel.id));
-    const base = { productId: rel.productId, releaseId: rel.id, source: "github" };
+    const src = evidenceSource(conn.provider);
+    const base = { productId: rel.productId, releaseId: rel.id, source: conn.provider };
     await captureEvidence(tx, actor, {
       ...base,
       type: "SOURCE_SNAPSHOT",
       title: `Tag ${tag} → ${commit.sha.slice(0, 12)}`,
       sourceType: "git_commit",
       externalId: commit.sha,
-      sourceUrl: commit.htmlUrl,
+      sourceUrl: webUrl(commit.htmlUrl),
       sourceTimestamp: commit.authoredAt,
       normalized: { repository: repo.fullName, tag, commit: commit.sha, message: commit.message.split("\n")[0], author: commit.authorName, authoredAt: commit.authoredAt?.toISOString() ?? null },
     });
@@ -294,10 +316,10 @@ export async function collectRelease(actor: Actor, releaseId: string, factory: P
       await captureEvidence(tx, actor, {
         ...base,
         type: "RELEASE_METADATA",
-        title: `GitHub release ${providerRelease.name ?? tag}`,
-        sourceType: "github_release",
+        title: `${src.label} release ${providerRelease.name ?? tag}`,
+        sourceType: src.release,
         externalId: providerRelease.externalId,
-        sourceUrl: providerRelease.htmlUrl,
+        sourceUrl: webUrl(providerRelease.htmlUrl),
         sourceTimestamp: providerRelease.publishedAt,
         normalized: {
           tag: providerRelease.tagName,
@@ -312,7 +334,7 @@ export async function collectRelease(actor: Actor, releaseId: string, factory: P
     for (const run of runs) {
       const [b] = await tx
         .insert(builds)
-        .values({ organizationId: actor.orgId, releaseId: rel.id, provider: "github", externalId: run.externalId, name: run.name, runNumber: run.runNumber, event: run.event, status: run.status, conclusion: run.conclusion, headSha: run.headSha, htmlUrl: run.htmlUrl, startedAt: run.startedAt, completedAt: run.completedAt })
+        .values({ organizationId: actor.orgId, releaseId: rel.id, provider: conn.provider, externalId: run.externalId, name: run.name, runNumber: run.runNumber, event: run.event, status: run.status, conclusion: run.conclusion, headSha: run.headSha, htmlUrl: webUrl(run.htmlUrl), startedAt: run.startedAt, completedAt: run.completedAt })
         .onConflictDoUpdate({ target: [builds.releaseId, builds.provider, builds.externalId], set: { status: run.status, conclusion: run.conclusion, completedAt: run.completedAt } })
         .returning({ id: builds.id });
       if (run.status === "completed")
@@ -320,9 +342,9 @@ export async function collectRelease(actor: Actor, releaseId: string, factory: P
           ...base,
           type: "CI_RUN",
           title: `${run.name} #${run.runNumber ?? run.externalId} — ${run.conclusion ?? run.status}`,
-          sourceType: "github_actions_run",
+          sourceType: src.run,
           externalId: run.externalId,
-          sourceUrl: run.htmlUrl,
+          sourceUrl: webUrl(run.htmlUrl),
           sourceTimestamp: run.completedAt,
           normalized: { workflow: run.name, runNumber: run.runNumber, event: run.event, conclusion: run.conclusion, headSha: run.headSha },
           links: [{ entityType: "build", entityId: b.id }],
@@ -333,7 +355,7 @@ export async function collectRelease(actor: Actor, releaseId: string, factory: P
       const category = classifyCheck(c.name, c.appName);
       const [row] = await tx
         .insert(checkRuns)
-        .values({ organizationId: actor.orgId, releaseId: rel.id, provider: "github", externalId: c.externalId, name: c.name, appName: c.appName, category, status: c.status, conclusion: c.conclusion, htmlUrl: c.htmlUrl, completedAt: c.completedAt })
+        .values({ organizationId: actor.orgId, releaseId: rel.id, provider: conn.provider, externalId: c.externalId, name: c.name, appName: c.appName, category, status: c.status, conclusion: c.conclusion, htmlUrl: webUrl(c.htmlUrl), completedAt: c.completedAt })
         .onConflictDoUpdate({ target: [checkRuns.releaseId, checkRuns.provider, checkRuns.externalId], set: { status: c.status, conclusion: c.conclusion, completedAt: c.completedAt } })
         .returning({ id: checkRuns.id });
       if (c.status === "completed")
@@ -341,9 +363,9 @@ export async function collectRelease(actor: Actor, releaseId: string, factory: P
           ...base,
           type: "CHECK_RUN",
           title: `${c.name} — ${c.conclusion ?? c.status}`,
-          sourceType: "github_check_run",
+          sourceType: src.check,
           externalId: c.externalId,
-          sourceUrl: c.htmlUrl,
+          sourceUrl: webUrl(c.htmlUrl),
           sourceTimestamp: c.completedAt,
           normalized: { name: c.name, app: c.appName, category, conclusion: c.conclusion, headSha: commit.sha },
           links: [{ entityType: "check_run", entityId: row.id }],
@@ -353,7 +375,7 @@ export async function collectRelease(actor: Actor, releaseId: string, factory: P
     for (const a of providerRelease?.assets ?? []) {
       const [art] = await tx
         .insert(artifacts)
-        .values({ organizationId: actor.orgId, releaseId: rel.id, provider: "github", externalId: a.externalId, name: a.name, kind: "release_asset", contentType: a.contentType, sizeBytes: a.sizeBytes, downloadUrl: a.downloadUrl })
+        .values({ organizationId: actor.orgId, releaseId: rel.id, provider: conn.provider, externalId: a.externalId, name: a.name, kind: "release_asset", contentType: a.contentType, sizeBytes: a.sizeBytes, downloadUrl: webUrl(a.downloadUrl) })
         .onConflictDoUpdate({ target: [artifacts.releaseId, artifacts.provider, artifacts.externalId], set: { sizeBytes: a.sizeBytes, name: a.name } })
         .returning({ id: artifacts.id });
       const hashes: { value: string; source: "provider_reported" | "computed" }[] = [];
@@ -366,9 +388,9 @@ export async function collectRelease(actor: Actor, releaseId: string, factory: P
         ...base,
         type: "ARTIFACT",
         title: `Artifact ${a.name}`,
-        sourceType: "github_release_asset",
+        sourceType: src.asset,
         externalId: a.externalId,
-        sourceUrl: a.downloadUrl,
+        sourceUrl: webUrl(a.downloadUrl),
         normalized: { name: a.name, sizeBytes: a.sizeBytes, sha256: hashes[0]?.value ?? null, digestSource: hashes[0]?.source ?? null },
         links: [{ entityType: "artifact", entityId: art.id }],
       });
@@ -381,7 +403,7 @@ export async function collectRelease(actor: Actor, releaseId: string, factory: P
       const exists = await withOrg(actor.orgId, async (tx) =>
         (await tx.select({ id: sboms.id }).from(sboms).where(and(eq(sboms.releaseId, rel.id), eq(sboms.rawSha256, createHash("sha256").update(f.raw).digest("hex"))))).length > 0,
       );
-      if (!exists) await importSbom(actor, rel.id, f.raw, { source: "release_asset", sourceRef: f.asset.name, sourceUrl: f.asset.downloadUrl });
+      if (!exists) await importSbom(actor, rel.id, f.raw, { source: "release_asset", sourceRef: f.asset.name, sourceUrl: webUrl(f.asset.downloadUrl), provider: conn.provider });
     } catch (e) {
       log.warn("sbom.asset_import_failed", { releaseId, asset: f.asset.name, error: e instanceof Error ? e.message : String(e) });
     }

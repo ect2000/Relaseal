@@ -2,6 +2,8 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { systemDb, withOrg } from "../db/client";
 import { emitEvent } from "./events";
+import { enqueue } from "../jobs/queue";
+import { log } from "../log";
 import { deadlines } from "../compliance/reporting";
 import type { IncidentKindDb } from "../db/schema";
 
@@ -42,4 +44,22 @@ export async function scheduleDeadlineReminders(hours = 12) {
     }
   }
   return n;
+}
+
+/**
+ * Polling fallback for repositories without webhooks: re-discovers releases every
+ * `hours` (daily for unauthenticated public GitHub, which shares a small rate limit).
+ */
+export async function scheduleRepositorySyncs(hours = 6, limit = 100) {
+  const rows = (await systemDb().execute(sql`
+    select r.id, r.organization_id from relaseal.repositories r
+    join relaseal.provider_connections c on c.id = r.connection_id
+    where r.status = 'active' and c.status = 'active'
+      and (r.last_synced_at is null
+           or r.last_synced_at < now() - make_interval(hours => case when c.mode = 'public' then 24 else ${hours} end))
+    order by r.last_synced_at nulls first limit ${limit}`)) as unknown as { id: string; organization_id: string }[];
+  for (const r of rows)
+    await withOrg(r.organization_id, (tx) => enqueue(tx, r.organization_id, "repository.sync", { repositoryId: r.id }, { dedupeKey: `sync:${r.id}` }));
+  if (rows.length) log.info("repository_syncs.scheduled", { count: rows.length });
+  return rows.length;
 }

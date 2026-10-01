@@ -14,7 +14,7 @@ Business priority: **a paying founding pilot**. Items are ordered by what unbloc
 
 ## Next
 
-- Native GitLab provider (repository + CI) behind the existing contracts; Bitbucket after.
+- ~~Native GitLab provider; Bitbucket after.~~ Shipped: GitLab, Bitbucket Cloud/Data Center, Azure DevOps, Gitea/Forgejo, GitHub Enterprise Server (see PROVIDERS.md).
 - GitHub security signals: Dependabot and code-scanning alerts as vulnerability/test evidence (read-only App permissions).
 - Snapshot commit lists and release notes as evidence (currently fetched live in the diff).
 - `release_summaries` materialised table for large products; object storage for raw SBOMs.

@@ -1,7 +1,7 @@
 // Outbound events (transactional outbox) and signed webhook delivery.
 import { createHmac, randomBytes } from "node:crypto";
-import { BlockList, isIP } from "node:net";
-import { lookup as dnsLookup, type LookupAddress } from "node:dns";
+import { isIP } from "node:net";
+import { isPublicAddress, safeLookup } from "../net/safe";
 import { request } from "node:https";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { withOrg, type Tx } from "../db/client";
@@ -47,22 +47,7 @@ export async function emitEvent(tx: Tx, orgId: string, type: EventType, payload:
 
 // ───────────────────────── SSRF-safe destination checks ─────────────────────────
 
-const blocked = new BlockList();
-for (const [net, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["224.0.0.0", 3]] as const)
-  blocked.addSubnet(net, bits, "ipv4");
-for (const [net, bits] of [["::", 96], ["fc00::", 7], ["fe80::", 10], ["fec0::", 10], ["ff00::", 8], ["64:ff9b::", 96], ["64:ff9b:1::", 48], ["2001::", 32], ["2001:db8::", 32], ["2002::", 16], ["100::", 64]] as const)
-  blocked.addSubnet(net, bits, "ipv6");
-
-export function isPublicAddress(address: string): boolean {
-  const fam = isIP(address);
-  if (fam === 4) return !blocked.check(address, "ipv4");
-  if (fam === 6) {
-    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
-    if (mapped) return !blocked.check(mapped[1], "ipv4");
-    return !blocked.check(address, "ipv6");
-  }
-  return false;
-}
+export { isPublicAddress } from "../net/safe";
 
 export function validateWebhookUrl(raw: string): URL {
   let u: URL;
@@ -80,18 +65,6 @@ export function validateWebhookUrl(raw: string): URL {
   return u;
 }
 
-/** DNS lookup that refuses non-public addresses (checked at connect time, so DNS rebinding cannot bypass it). */
-function safeLookup(hostname: string, options: object, cb: (err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void) {
-  dnsLookup(hostname, { all: true }, (err, addresses) => {
-    if (err) return cb(err, "", 4);
-    const list = addresses as LookupAddress[];
-    const bad = list.find((a) => !isPublicAddress(a.address));
-    if (bad || !list.length) return cb(Object.assign(new Error("Destination resolves to a non-public address"), { code: "EBLOCKED" }), "", 4);
-    const all = (options as { all?: boolean }).all;
-    return all ? cb(null, list) : cb(null, list[0].address, list[0].family);
-  });
-}
-
 export function signPayload(secret: string, timestamp: string, body: string) {
   return `v1=${createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex")}`;
 }
@@ -100,7 +73,7 @@ function post(url: URL, body: string, headers: Record<string, string>): Promise<
   return new Promise((resolve, reject) => {
     const req = request(
       url,
-      { method: "POST", headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body), "User-Agent": "Relaseal-Webhooks/1", ...headers }, lookup: safeLookup as never, timeout: 10_000 },
+      { method: "POST", headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body), "User-Agent": "Relaseal-Webhooks/1", ...headers }, lookup: safeLookup(false) as never, timeout: 10_000 },
       (res) => {
         // Only the status matters: drop the body and the socket immediately (no redirects).
         resolve(res.statusCode ?? 0);
