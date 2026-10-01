@@ -1,7 +1,7 @@
 // Typed mirror of db/migrations. The SQL migrations are the source of truth;
 // tests/integration/schema.test.ts verifies that every column declared here exists.
 import {
-  pgSchema,
+
   uuid,
   text,
   timestamp,
@@ -10,9 +10,11 @@ import {
   bigint,
   jsonb,
   primaryKey,
+  date,
 } from "drizzle-orm/pg-core";
 
-export const rs = pgSchema("relaseal");
+export { rs } from "./pg-schema";
+import { rs } from "./pg-schema";
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 const orgId = () => uuid("organization_id").notNull();
 
@@ -73,6 +75,14 @@ export const products = rs.table("products", {
   createdBy: uuid("created_by"),
   createdAt: ts("created_at").notNull().defaultNow(),
   archivedAt: ts("archived_at"),
+  intendedPurpose: text("intended_purpose").notNull().default(""),
+  manufacturerName: text("manufacturer_name"),
+  manufacturerAddress: text("manufacturer_address"),
+  securityContact: text("security_contact"),
+  cvdPolicyUrl: text("cvd_policy_url"),
+  markets: text("markets").array().notNull().default([]),
+  distribution: text("distribution").array().notNull().default([]),
+  remoteDataProcessing: boolean("remote_data_processing"),
 });
 
 export const providerConnections = rs.table("provider_connections", {
@@ -125,6 +135,8 @@ export const releases = rs.table("releases", {
   createdBy: uuid("created_by"),
   discoveredAt: ts("discovered_at").notNull().defaultNow(),
   lastCollectedAt: ts("last_collected_at"),
+  supportEnd: date("support_end", { mode: "string" }),
+  supportNote: text("support_note"),
 });
 
 export const builds = rs.table("builds", {
@@ -445,3 +457,5 @@ export const webhookDeliveries = rs.table("webhook_deliveries", {
   status: text("status").notNull(),
   detail: text("detail"),
 });
+
+export * from "./schema-phase2";

@@ -323,3 +323,22 @@ begin
     end if;
   end loop;
 end $$;
+
+-- Release support columns are maintained by the application.
+grant update (support_end, support_note) on relaseal.releases to relaseal_app;
+-- Product-level evidence (documents not tied to one release) uses evidence.release_id = null.
+create unique index evidence_active_product_uniq on relaseal.evidence(product_id, type, source, external_id)
+  where status = 'active' and release_id is null;
+
+-- Reviewers may unlink evidence they linked to a requirement (audited); all other
+-- evidence links are permanent.
+create or replace function relaseal.evidence_link_guard() returns trigger
+language plpgsql as $$
+begin
+  if old.entity_type <> 'requirement_mapping' then
+    raise exception 'relaseal: evidence links are permanent' using errcode = 'insufficient_privilege';
+  end if;
+  return old;
+end $$;
+create trigger evidence_links_guard before delete on relaseal.evidence_links for each row execute function relaseal.evidence_link_guard();
+grant delete on relaseal.evidence_links to relaseal_app;

@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --conditions=react-server --test tests/unit/*.test.ts",
     "test:e2e": "playwright test",
-    "test:integration": "tsx --conditions=react-server --test tests/integration/*.test.ts",
+    "test:integration": "tsx --conditions=react-server --test --test-concurrency=1 tests/integration/*.test.ts",
     "db:migrate": "tsx scripts/db-migrate.ts",
     "db:local": "sh scripts/db-local.sh"
   },

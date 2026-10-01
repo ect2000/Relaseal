@@ -1,0 +1,153 @@
+// Framework-agnostic controls: what an engineering organization does, expressed as
+// deterministic evidence rules. Each control maps to requirements of one or more
+// frameworks. A control being "satisfied" means Relaseal found the evidence it
+// describes — not that a legal requirement is met.
+import type { ControlDef } from "./types";
+
+export const CONTROLS: ControlDef[] = [
+  {
+    id: "CTL-SBOM",
+    title: "SBOM maintained for every release",
+    description: "The latest release has a parsed CycloneDX or SPDX SBOM, stored verbatim.",
+    rule: { kind: "latest_release_evidence", evidenceType: "SBOM" },
+    requirements: ["CRA-AI-P2-1", "CRA-ART13-SBOM", "CRA-AVII-8", "CRA-ART13-DOC", "CRA-AII-9"],
+  },
+  {
+    id: "CTL-SBOM-SUPPORTED",
+    title: "SBOM for all supported releases",
+    description: "Every currently supported release has an SBOM.",
+    rule: { kind: "supported_releases_evidence", evidenceType: "SBOM" },
+    requirements: ["CRA-AI-P2-1", "CRA-ART13-SBOM"],
+  },
+  {
+    id: "CTL-VULN-MONITORING",
+    title: "Continuous vulnerability monitoring",
+    description: "The latest release's SBOM was correlated against a vulnerability source within the last 30 days.",
+    rule: { kind: "latest_release_evidence", evidenceType: "VULNERABILITY_SCAN" },
+    freshnessDays: 30,
+    requirements: ["CRA-AI-P2-1", "CRA-AI-P1-2A", "CRA-ART13-DOC", "CRA-ART13-DD"],
+  },
+  {
+    id: "CTL-VULN-TRIAGE",
+    title: "Every finding has a recorded decision",
+    description: "All vulnerability findings of the latest release have a VEX decision with justification and actor.",
+    rule: { kind: "latest_release_item", item: "vulnerability_review" },
+    requirements: ["CRA-AI-P2-2", "CRA-AI-P1-2A", "CRA-ART13-DOC"],
+  },
+  {
+    id: "CTL-SECURITY-TESTING",
+    title: "Security testing per release",
+    description: "The latest release has passing security checks (SAST/SCA/DAST) or attached security test reports.",
+    rule: { kind: "latest_release_item", item: "security_tests" },
+    requirements: ["CRA-AI-P2-3", "CRA-AVII-6"],
+  },
+  {
+    id: "CTL-BUILD-PROVENANCE",
+    title: "Build provenance and artifact integrity",
+    description: "The latest release links to a successful CI run and SHA-256 digests of its artifacts.",
+    rule: { kind: "latest_release_item", item: "artifact_hash" },
+    requirements: ["CRA-AI-P1-2F", "CRA-AVII-2", "CRA-AVII-1"],
+  },
+  {
+    id: "CTL-RELEASE-REVIEW",
+    title: "Release risk review and approval",
+    description: "The latest release has a recorded risk review and an approval bound to its current evidence digest.",
+    rule: { kind: "latest_release_item", item: "approval" },
+    requirements: ["CRA-ART13-RA", "CRA-AVII-2"],
+  },
+  {
+    id: "CTL-RISK-ASSESSMENT",
+    title: "Product cybersecurity risk assessment",
+    description: "The product has an approved risk register (assets, threats, mitigations, residual risk).",
+    rule: { kind: "risk_register", minApproved: 1 },
+    requirements: ["CRA-ART13-RA", "CRA-ART13-RA-TD", "CRA-AVII-3", "CRA-AI-P1-1", "CRA-AII-5"],
+  },
+  {
+    id: "CTL-SUPPORT-PERIOD",
+    title: "Support period defined with rationale",
+    description: "A support policy exists with start, end, update policy and the information used to determine it.",
+    rule: { kind: "support_policy", require: ["defined", "rationale", "min_five_years_or_rationale"] },
+    requirements: ["CRA-ART13-SP", "CRA-AVII-4", "CRA-AII-7", "CRA-ART13-UPD-AVAIL"],
+  },
+  {
+    id: "CTL-SUPPORT-DISCLOSURE",
+    title: "Support end date published",
+    description: "The support end date is published to purchasers.",
+    rule: { kind: "support_policy", require: ["end_date_published"] },
+    requirements: ["CRA-ART13-EOS", "CRA-AII-7"],
+  },
+  {
+    id: "CTL-SECURITY-CONTACT",
+    title: "Security contact designated",
+    description: "A single point of contact for vulnerability reports is recorded for the product.",
+    rule: { kind: "product_field", field: "securityContact" },
+    requirements: ["CRA-ART13-SPOC", "CRA-AI-P2-6", "CRA-AII-2"],
+  },
+  {
+    id: "CTL-CVD-POLICY",
+    title: "Coordinated vulnerability disclosure policy",
+    description: "A public CVD policy URL is recorded for the product.",
+    rule: { kind: "product_field", field: "cvdPolicyUrl" },
+    requirements: ["CRA-AI-P2-5", "CRA-AVII-2", "CRA-AII-2"],
+  },
+  {
+    id: "CTL-PRODUCT-DESCRIPTION",
+    title: "Product description and manufacturer identity",
+    description: "Intended purpose and manufacturer identity are recorded.",
+    rule: { kind: "product_field", field: "intendedPurpose" },
+    requirements: ["CRA-AVII-1", "CRA-AII-1", "CRA-AII-3", "CRA-AII-4"],
+  },
+  {
+    id: "CTL-ADVISORIES",
+    title: "Security advisories published",
+    description: "Advisories for fixed vulnerabilities are attached as evidence.",
+    rule: { kind: "document", kinds: ["advisory"] },
+    requirements: ["CRA-AI-P2-4", "CRA-AI-P2-8", "CRA-ART14-USERS"],
+  },
+  {
+    id: "CTL-UPDATE-MECHANISM",
+    title: "Secure update mechanism documented",
+    description: "A design document describing secure update distribution is attached.",
+    rule: { kind: "document", kinds: ["update_mechanism"] },
+    requirements: ["CRA-AI-P2-7", "CRA-AI-P1-2C", "CRA-AVII-2"],
+  },
+  {
+    id: "CTL-USER-INSTRUCTIONS",
+    title: "User information and instructions",
+    description: "User security information and instructions are attached as evidence.",
+    rule: { kind: "document", kinds: ["user_information"] },
+    requirements: ["CRA-AII-8", "CRA-AII-4", "CRA-AVII-1"],
+  },
+  {
+    id: "CTL-TECHNICAL-FILE",
+    title: "Technical file maintained",
+    description: "An approved version of the product's technical documentation exists.",
+    rule: { kind: "technical_file", state: "approved" },
+    requirements: ["CRA-AVII-1", "CRA-AVII-2", "CRA-AVII-3", "CRA-AVII-4", "CRA-AVII-5", "CRA-AVII-6", "CRA-ART13-RETAIN", "CRA-ART13-RA-TD"],
+  },
+  {
+    id: "CTL-SCOPE",
+    title: "Scope analysis recorded",
+    description: "A scope assessment with answers, reasoning and references is recorded for the product.",
+    rule: { kind: "scope_assessment" },
+    requirements: ["CRA-ART32-CA"],
+  },
+  {
+    id: "CTL-REPORTING-READINESS",
+    title: "Article 14 reporting readiness",
+    description: "A security contact and an incident owner exist, and incident cases are tracked with deadlines.",
+    rule: { kind: "incident_readiness" },
+    requirements: ["CRA-ART14-EW", "CRA-ART14-VN", "CRA-ART14-VFR", "CRA-ART14-IEW", "CRA-ART14-IN", "CRA-ART14-IFR", "CRA-ART14-INT"],
+  },
+  {
+    id: "CTL-DESIGN-EVIDENCE",
+    title: "Design security evidence (manual)",
+    description: "Design documents, test reports or configuration evidence linked by a reviewer.",
+    rule: { kind: "manual" },
+    requirements: [
+      "CRA-AI-P1-2B", "CRA-AI-P1-2D", "CRA-AI-P1-2E", "CRA-AI-P1-2G", "CRA-AI-P1-2H", "CRA-AI-P1-2I", "CRA-AI-P1-2J",
+      "CRA-AI-P1-2K", "CRA-AI-P1-2L", "CRA-AI-P1-2M", "CRA-ART13-UPSTREAM", "CRA-AVII-5", "CRA-AVII-7", "CRA-ART28-DOC",
+      "CRA-ART30-CE", "CRA-AII-6",
+    ],
+  },
+];

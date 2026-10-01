@@ -1,0 +1,66 @@
+// Human approval of an exact version (digest) of a consequential artefact.
+// AI suggestions and drafts never become final without one of these records.
+import { and, desc, eq } from "drizzle-orm";
+import type { Tx } from "../db/client";
+import { decisionApprovals, incidentReports, risks, riskRevisions, scopeAssessments, technicalDocumentVersions, type ApprovalSubject } from "../db/schema";
+import { can } from "../domain/roles";
+import { audit, ServiceError, type Actor } from "./core";
+import { scopeDigest } from "./inventory";
+
+async function subjectDigest(tx: Tx, type: ApprovalSubject, id: string): Promise<string> {
+  if (type === "risk_revision") {
+    const [r] = await tx.select({ digest: riskRevisions.digest }).from(riskRevisions).where(eq(riskRevisions.id, id));
+    if (r) return r.digest;
+  } else if (type === "technical_document_version") {
+    const [r] = await tx.select({ digest: technicalDocumentVersions.digest }).from(technicalDocumentVersions).where(eq(technicalDocumentVersions.id, id));
+    if (r) return r.digest;
+  } else if (type === "incident_report") {
+    const [r] = await tx.select({ digest: incidentReports.digest }).from(incidentReports).where(eq(incidentReports.id, id));
+    if (r) return r.digest;
+  } else if (type === "scope_assessment") {
+    const [r] = await tx.select().from(scopeAssessments).where(eq(scopeAssessments.id, id));
+    if (r) return scopeDigest(r);
+  }
+  throw new ServiceError("Item to approve not found.", "not_found");
+}
+
+export async function decide(
+  tx: Tx,
+  actor: Actor,
+  subjectType: ApprovalSubject,
+  subjectId: string,
+  input: { decision: "approved" | "rejected"; expectedDigest: string; comment?: string },
+) {
+  if (!actor.userId || !actor.role || !can(actor.role, "framework.approve")) throw new ServiceError("Your role cannot approve this.", "forbidden");
+  const digest = await subjectDigest(tx, subjectType, subjectId);
+  if (digest !== input.expectedDigest) throw new ServiceError("This item changed while you were reviewing it. Reload and review again.", "conflict");
+  const [row] = await tx
+    .insert(decisionApprovals)
+    .values({
+      organizationId: actor.orgId,
+      subjectType,
+      subjectId,
+      subjectDigest: digest,
+      decision: input.decision,
+      comment: (input.comment ?? "").trim().slice(0, 4000),
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+    })
+    .returning();
+  if (subjectType === "risk_revision") {
+    const [rev] = await tx.select().from(riskRevisions).where(eq(riskRevisions.id, subjectId));
+    const [risk] = await tx.select().from(risks).where(eq(risks.id, rev.riskId));
+    if (risk.currentRevision === rev.revision)
+      await tx.update(risks).set({ status: input.decision === "approved" ? "approved" : "draft", updatedAt: new Date() }).where(eq(risks.id, risk.id));
+  }
+  await audit(tx, actor, `${subjectType}.${input.decision}`, subjectType, subjectId, { digest });
+  return row;
+}
+
+export async function approvalsFor(tx: Tx, subjectType: ApprovalSubject, subjectId: string) {
+  return tx
+    .select()
+    .from(decisionApprovals)
+    .where(and(eq(decisionApprovals.subjectType, subjectType), eq(decisionApprovals.subjectId, subjectId)))
+    .orderBy(desc(decisionApprovals.createdAt));
+}

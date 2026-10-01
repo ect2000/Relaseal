@@ -5,6 +5,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import type { Tx } from "../db/client";
 import {
   approvals,
+  products,
   componentVersions,
   components,
   passportRecords,
@@ -177,17 +178,20 @@ export async function approveRelease(
 export const DOCUMENT_KINDS = {
   security_test: "Security test report",
   penetration_test: "Penetration test",
+  advisory: "Security advisory",
   release_notes: "Release notes",
   user_information: "User information / instructions",
   design: "Design / architecture document",
+  update_mechanism: "Update mechanism description",
+  conformity: "Conformity assessment / EU DoC",
   other: "Other",
 } as const;
 
 export async function attachDocument(
   tx: Tx,
   actor: Actor,
-  releaseId: string,
-  input: { title: string; kind: string; url?: string | null; content?: string | null; fileName?: string | null; fileSha256?: string | null },
+  releaseId: string | null,
+  input: { title: string; kind: string; url?: string | null; content?: string | null; fileName?: string | null; fileSha256?: string | null; productId?: string },
 ) {
   if (!actor.role || !can(actor.role, "product.write")) throw new ServiceError("Your role cannot attach evidence.", "forbidden");
   const title = input.title.trim();
@@ -198,11 +202,18 @@ export async function attachDocument(
   if (input.url && !url) throw new ServiceError("Link must be an http(s) URL.");
   const content = (input.content ?? "").trim().slice(0, 20000);
   if (!url && !content && !input.fileSha256) throw new ServiceError("Provide a link, a file or a description.");
-  const [rel] = await tx.select({ productId: releases.productId }).from(releases).where(eq(releases.id, releaseId));
-  if (!rel) throw new ServiceError("Release not found.", "not_found");
+  let productId = input.productId ?? null;
+  if (releaseId) {
+    const [rel] = await tx.select({ productId: releases.productId }).from(releases).where(eq(releases.id, releaseId));
+    if (!rel) throw new ServiceError("Release not found.", "not_found");
+    productId = rel.productId;
+  } else if (productId) {
+    const [p] = await tx.select({ id: products.id }).from(products).where(eq(products.id, productId));
+    if (!p) throw new ServiceError("Product not found.", "not_found");
+  } else throw new ServiceError("A release or product is required.");
   const id = randomUUID();
   const result = await captureEvidence(tx, actor, {
-    productId: rel.productId,
+    productId: productId!,
     releaseId,
     type: "DOCUMENT",
     title,
