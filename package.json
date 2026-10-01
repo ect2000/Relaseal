@@ -8,8 +8,11 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/unit/*.test.ts",
-    "test:e2e": "playwright test"
+    "test": "tsx --conditions=react-server --test tests/unit/*.test.ts",
+    "test:e2e": "playwright test",
+    "test:integration": "tsx --conditions=react-server --test tests/integration/*.test.ts",
+    "db:migrate": "tsx scripts/db-migrate.ts",
+    "jobs:drain": "tsx --conditions=react-server scripts/drain-jobs.ts"
   },
   "repository": {
     "type": "git",

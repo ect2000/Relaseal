@@ -20,7 +20,8 @@ export async function migrate(url: string, log = console.log) {
       ]),
     );
     for (const file of files) {
-      const body = await readFile(path.join(dir, file), "utf8");
+      // Normalise line endings so Windows checkouts produce the same checksum.
+      const body = (await readFile(path.join(dir, file), "utf8")).replace(/\r\n/g, "\n");
       const checksum = createHash("sha256").update(body).digest("hex");
       const prior = applied.get(file);
       if (prior) {
