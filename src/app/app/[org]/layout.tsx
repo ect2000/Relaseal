@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LayoutDashboard, Box, ShieldAlert, ScrollText, Settings, Search, BookCheck, Siren } from "lucide-react";
+import { LayoutDashboard, Box, ShieldAlert, ScrollText, Settings, Search, BookCheck, Siren, MessageSquareText } from "lucide-react";
 import { Brand } from "@/components/ui";
 import { NavLinks, MenuToggle } from "@/components/app/nav";
 import { requireOrg, userOrganizations } from "@/server/auth/guard";
@@ -35,6 +35,7 @@ export default async function OrgLayout({ children, params }: { children: React.
             { href: `${base}/vulnerabilities`, label: "Vulnerabilities", icon: <ShieldAlert size={15} /> },
             { href: `${base}/incidents`, label: "Incidents", icon: <Siren size={15} /> },
             { href: `${base}/compliance`, label: "Compliance", icon: <BookCheck size={15} /> },
+            { href: `${base}/assistant`, label: "Ask Relaseal", icon: <MessageSquareText size={15} /> },
             { href: `${base}/audit`, label: "Audit log", icon: <ScrollText size={15} /> },
             { href: `${base}/settings`, label: "Settings", icon: <Settings size={15} /> },
           ]}

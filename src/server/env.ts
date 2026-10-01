@@ -17,7 +17,7 @@ const schema = z.object({
   GITHUB_PUBLIC_TOKEN: z.string().optional(),
   AI_PROVIDER: z.enum(["none", "anthropic", "openai"]).default("none"),
   ANTHROPIC_API_KEY: z.string().optional(),
-  ANTHROPIC_MODEL: z.string().default("claude-sonnet-5-5"),
+  ANTHROPIC_MODEL: z.string().default("claude-opus-5-5"),
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_MODEL: z.string().optional(),
 });
