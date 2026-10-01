@@ -27,6 +27,11 @@ const schema = z.object({
   GITEA_OAUTH_CLIENT_ID: z.string().optional(),
   GITEA_OAUTH_CLIENT_SECRET: z.string().optional(),
   GITEA_OAUTH_URL: z.string().url().default("https://codeberg.org"),
+  // Billing (Stripe). Without STRIPE_SECRET_KEY the deployment has no plan limits (self-hosted).
+  STRIPE_SECRET_KEY: z.string().optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  STRIPE_PRICE_TEAM: z.string().optional(),
+  STRIPE_PRICE_BUSINESS: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().optional(),
   AI_PROVIDER: z.enum(["none", "anthropic", "openai"]).default("none"),

@@ -10,6 +10,7 @@ import { siteUrl } from "@/lib/site";
 import { audit, systemActor } from "./core";
 import { hashScimToken } from "./sso-admin";
 import { emailDomain } from "../auth/sso";
+import { assertWithinPlan, orgEntitlements } from "./billing";
 
 export class ScimError extends Error {
   constructor(
@@ -31,6 +32,7 @@ export async function authenticateScim(authorization: string | null): Promise<st
   const db = systemDb();
   const [t] = await db.select().from(scimTokens).where(and(eq(scimTokens.tokenHash, hashScimToken(m[1])), isNull(scimTokens.revokedAt))).limit(1);
   if (!t) return null;
+  if (!(await orgEntitlements(t.organizationId)).limits.scim) throw new ScimError(403, "SCIM is not included in this organization's plan.");
   if (!t.lastUsedAt || Date.now() - t.lastUsedAt.getTime() > 600_000) await db.update(scimTokens).set({ lastUsedAt: new Date() }).where(eq(scimTokens.id, t.id));
   return t.organizationId;
 }
@@ -132,7 +134,12 @@ async function apply(orgId: string, userId: string, state: { active: boolean; ro
     // Owners keep their role; only deactivation is refused (it would lock the organization out).
     if (!state.active) throw new ScimError(403, "Organization owners are managed in Relaseal, not through SCIM.", "mutability");
   } else if (state.active) {
-    if (!m) await db.insert(memberships).values({ organizationId: orgId, userId, role: state.role ?? "VIEWER" });
+    if (!m) {
+      await assertWithinPlan(orgId, "members").catch((e: Error) => {
+        throw new ScimError(403, e.message);
+      });
+      await db.insert(memberships).values({ organizationId: orgId, userId, role: state.role ?? "VIEWER" });
+    }
     else if (state.role && state.role !== m.role) await db.update(memberships).set({ role: state.role }).where(and(eq(memberships.organizationId, orgId), eq(memberships.userId, userId)));
   } else if (m) {
     await db.delete(memberships).where(and(eq(memberships.organizationId, orgId), eq(memberships.userId, userId)));

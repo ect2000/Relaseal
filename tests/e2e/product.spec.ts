@@ -73,7 +73,7 @@ test("signup → org → product → release → SBOM → passport → export", 
   // Public API: create a token in settings, register a release and read it back.
   const org = new URL(page.url()).pathname.split("/")[2];
   await page.goto(`/app/${org}/settings/developers`);
-  await page.getByLabel("Name").fill("e2e pipeline");
+  await page.locator("input[name=name]").fill("e2e pipeline");
   await page.getByRole("button", { name: "Create token" }).click();
   const token = (await page.locator("code", { hasText: /^rsl_/ }).textContent())!.trim();
   expect(token).toMatch(/^rsl_[0-9a-f]{8}_/);

@@ -10,6 +10,7 @@ import { seal } from "../crypto";
 import { validateBaseUrl } from "../net/safe";
 import { oidcDiscovery } from "../auth/sso";
 import { audit, ServiceError, type Actor } from "./core";
+import { assertWithinPlan } from "./billing";
 
 const DOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 const PUBLIC_MAIL = new Set(["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "yahoo.com", "icloud.com", "proton.me", "protonmail.com", "gmx.com", "gmx.de", "aol.com"]);
@@ -69,6 +70,7 @@ export async function saveSso(
   }
   const merged = { ...existing, ...values };
   if (input.enabled) {
+    await assertWithinPlan(actor.orgId, "sso");
     const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(ssoDomains).where(isNotNull(ssoDomains.verifiedAt));
     if (!n) throw new ServiceError("Verify at least one email domain before enabling SSO.");
     if (merged.protocol === "oidc") {
@@ -130,6 +132,7 @@ export async function removeDomain(tx: Tx, actor: Actor, domain: string) {
 export const hashScimToken = (t: string) => createHash("sha256").update(t).digest("hex");
 
 export async function createScimToken(tx: Tx, actor: Actor) {
+  await assertWithinPlan(actor.orgId, "scim");
   const prefix = randomBytes(4).toString("hex");
   const token = `scim_${prefix}_${randomBytes(24).toString("base64url")}`;
   const [row] = await tx.insert(scimTokens).values({ organizationId: actor.orgId, tokenHash: hashScimToken(token), prefix, createdBy: actor.userId }).returning({ id: scimTokens.id });

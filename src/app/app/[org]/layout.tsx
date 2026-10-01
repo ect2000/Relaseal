@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LayoutDashboard, Box, ShieldAlert, ScrollText, Settings, Search, BookCheck, Siren, MessageSquareText, GitBranch, Megaphone, FileWarning } from "lucide-react";
 import { pendingCounts } from "@/server/services/discovery";
+import { orgEntitlements } from "@/server/services/billing";
 import { eq, sql } from "drizzle-orm";
 import { withOrg } from "@/server/db/client";
 import { vulnerabilityReports } from "@/server/db/schema";
@@ -12,10 +13,11 @@ import { logout } from "../../(auth)/actions";
 export default async function OrgLayout({ children, params }: { children: React.ReactNode; params: Promise<{ org: string }> }) {
   const { org: slug } = await params;
   const ctx = await requireOrg(slug);
-  const [orgs, pending, newReports] = await Promise.all([
+  const [orgs, pending, newReports, plan] = await Promise.all([
     userOrganizations(ctx.user.id),
     pendingCounts(ctx.org.id),
     withOrg(ctx.org.id, async (tx) => (await tx.select({ n: sql<number>`count(*)::int` }).from(vulnerabilityReports).where(eq(vulnerabilityReports.status, "new")))[0]?.n ?? 0),
+    orgEntitlements(ctx.org.id),
   ]);
   const newRepos = [...pending.values()].reduce((a, b) => a + b, 0);
   const base = `/app/${slug}`;
@@ -72,7 +74,15 @@ export default async function OrgLayout({ children, params }: { children: React.
             </label>
           </form>
         </header>
-        <main id="main" className="rs-content">{children}</main>
+        <main id="main" className="rs-content">
+          {(plan.state === "trial" && (plan.daysLeft ?? 99) <= 7) || plan.state === "trial_ended" || plan.state === "past_due" ? (
+            <p className={`rs-alert ${plan.state === "trial" ? "info" : "warn"}`} style={{ marginBottom: 16 }}>
+              {plan.state === "trial" ? `Your trial ends in ${plan.daysLeft} day(s).` : plan.state === "trial_ended" ? "Your trial has ended." : "The last payment failed."}{" "}
+              <Link className="rs-link" href={`${base}/settings/billing`}>{plan.state === "past_due" ? "Update payment" : "Choose a plan"}</Link>
+            </p>
+          ) : null}
+          {children}
+        </main>
       </div>
     </div>
   );

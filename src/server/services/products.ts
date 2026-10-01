@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Tx } from "../db/client";
 import { products, releases, repositories, providerConnections } from "../db/schema";
 import { DEFAULT_REQUIREMENT_KEYS, REQUIREMENT_KEYS } from "../domain/completeness";
+import { assertWithinPlan } from "./billing";
 import { audit, ServiceError, slugify, type Actor } from "./core";
 
 export const PRODUCT_TYPES = ["software", "desktop", "self_hosted", "sdk", "mobile", "firmware", "connected_device", "other"] as const;
@@ -13,6 +14,7 @@ export async function createProduct(
 ) {
   const name = input.name.trim();
   if (!name || name.length > 120) throw new ServiceError("Product name must be 1–120 characters.");
+  await assertWithinPlan(actor.orgId, "products", tx);
   const productType = (PRODUCT_TYPES as readonly string[]).includes(input.productType ?? "") ? input.productType! : "software";
   const base = slugify(name, 60) || "product";
   let slug = base.length >= 2 ? base : `${base}-p`;

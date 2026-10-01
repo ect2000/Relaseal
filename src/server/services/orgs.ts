@@ -1,6 +1,7 @@
 import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { systemDb, withOrg, type Db } from "../db/client";
-import { invitations, memberships, organizations, users, type Role } from "../db/schema";
+import { invitations, memberships, organizations, subscriptions, users, type Role } from "../db/schema";
+import { assertWithinPlan } from "./billing";
 import { audit, ServiceError, slugify, type Actor } from "./core";
 import { ROLES } from "../domain/roles";
 
@@ -22,6 +23,7 @@ export async function createOrganization(userId: string, name: string, db: Db = 
     }
     const [org] = await tx.insert(organizations).values({ slug, name: clean }).returning();
     await tx.insert(memberships).values({ organizationId: org.id, userId, role: "OWNER" });
+    await tx.insert(subscriptions).values({ organizationId: org.id, plan: "trial", status: "trialing", trialEndsAt: new Date(Date.now() + 30 * 86_400_000) }).onConflictDoNothing();
     await tx.execute(sql`set local role relaseal_app`);
     await tx.execute(sql`select set_config('app.org_id', ${org.id}, true)`);
     await audit(tx, { orgId: org.id, userId, role: "OWNER", kind: "user" }, "organization.created", "organization", org.id, { name: clean, slug });
@@ -50,6 +52,7 @@ export async function listMembers(orgId: string) {
  * invitee sees the invitation after signing in with that email and must accept it.
  */
 export async function inviteMember(actor: Actor, email: string, role: Role) {
+  await assertWithinPlan(actor.orgId, "members");
   if (!ROLES.includes(role)) throw new ServiceError("Unknown role.");
   if (role === "OWNER" && actor.role !== "OWNER") throw new ServiceError("Only owners can invite owners.", "forbidden");
   const normalized = email.trim().toLowerCase();

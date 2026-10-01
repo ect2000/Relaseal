@@ -14,6 +14,7 @@ import { open, seal } from "../crypto";
 import { createSafeFetch, validateBaseUrl } from "../net/safe";
 import { siteUrl } from "@/lib/site";
 import { audit, systemActor } from "../services/core";
+import { assertWithinPlan } from "../services/billing";
 import { log } from "../log";
 
 export class SsoError extends Error {}
@@ -232,6 +233,9 @@ export async function resolveSsoUser(orgId: string, identity: { email: string; n
   const [member] = await db.select().from(memberships).where(and(eq(memberships.organizationId, orgId), eq(memberships.userId, user.id))).limit(1);
   if (!member) {
     if (!conn.jitProvisioning) throw new SsoError("You are not a member of this organization yet. Ask your administrator.");
+    await assertWithinPlan(orgId, "members").catch((e: Error) => {
+      throw new SsoError(e.message);
+    });
     await db.insert(memberships).values({ organizationId: orgId, userId: user.id, role: conn.defaultRole }).onConflictDoNothing();
   }
   await withOrg(orgId, (tx) => audit(tx, { ...systemActor(orgId), kind: "provider" }, "auth.sso_login", "user", user.id, { email: identity.email, provisioned: !member }));
