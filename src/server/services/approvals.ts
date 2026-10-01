@@ -2,7 +2,7 @@
 // AI suggestions and drafts never become final without one of these records.
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { systemDb, type Tx } from "../db/client";
-import { decisionApprovals, memberships, incidentReports, risks, riskRevisions, scopeAssessments, technicalDocumentVersions, type ApprovalSubject } from "../db/schema";
+import { advisoryRevisions, conformityDeclarations, decisionApprovals, memberships, incidentReports, risks, riskRevisions, scopeAssessments, technicalDocumentVersions, type ApprovalSubject } from "../db/schema";
 import { can } from "../domain/roles";
 import { audit, ServiceError, type Actor } from "./core";
 import { scopeDigest } from "./inventory";
@@ -16,6 +16,12 @@ async function subject(tx: Tx, type: ApprovalSubject, id: string): Promise<{ dig
     if (r) return r;
   } else if (type === "incident_report") {
     const [r] = await tx.select({ digest: incidentReports.digest, author: incidentReports.actorUserId }).from(incidentReports).where(eq(incidentReports.id, id));
+    if (r) return r;
+  } else if (type === "conformity_declaration") {
+    const [r] = await tx.select({ digest: conformityDeclarations.digest, author: conformityDeclarations.actorUserId }).from(conformityDeclarations).where(eq(conformityDeclarations.id, id));
+    if (r) return r;
+  } else if (type === "security_advisory") {
+    const [r] = await tx.select({ digest: advisoryRevisions.digest, author: advisoryRevisions.actorUserId }).from(advisoryRevisions).where(eq(advisoryRevisions.id, id));
     if (r) return r;
   } else if (type === "scope_assessment") {
     const [r] = await tx.select().from(scopeAssessments).where(eq(scopeAssessments.id, id));

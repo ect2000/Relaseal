@@ -14,7 +14,9 @@ import { ActionForm, SubmitButton } from "@/components/app/forms";
 import { FindingStatus, Severity, When } from "@/components/app/bits";
 import { ApprovalPanel } from "@/components/app/approval-panel";
 import { Deadline } from "../deadline";
-import { decideAction, incidentEventAction, incidentReleaseAction, incidentStatusAction, reportAction } from "../../compliance-actions";
+import { decideAction, incidentEventAction, incidentReleaseAction, incidentStatusAction, reportAction, submissionAction } from "../../compliance-actions";
+import { looksNonEnglish, missingRequired, srpSheet } from "@/server/compliance/srp";
+import { SrpPanel } from "./srp-panel";
 
 export const metadata = { title: "Incident case" };
 
@@ -55,7 +57,8 @@ export default async function IncidentPage({ params }: { params: Promise<{ org: 
   const i = view.incident;
   const members = new Map((await listMembers(ctx.org.id)).map((m) => [m.userId, m.name]));
   const manage = can(ctx.role, "framework.manage");
-  const submitted = new Set(view.events.filter((e) => e.kind.startsWith("submitted_")).map((e) => e.kind.replace("submitted_", "")));
+  const submitted = new Set([...view.events.filter((e) => e.kind.startsWith("submitted_")).map((e) => e.kind.replace("submitted_", "")), ...view.submissions.map((s) => s.stage)]);
+  const reportable = i.kind !== "vulnerability_case";
   const linkedIds = new Set(view.affected.map((a) => a.releaseId));
 
   return (
@@ -76,6 +79,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ org: 
         <div className="rs-stack" style={{ gap: 8, justifyItems: "end" }}>
           <a className="rs-btn sm" href={`/app/${slug}/incidents/${i.id}/export`}>Export package (JSON)</a>
           <a className="rs-btn sm" href={SRP_PORTAL} target="_blank" rel="noreferrer noopener">Open ENISA SRP ↗</a>
+          {i.srpNotificationId && <span className="rs-small rs-mono">SRP {i.srpNotificationId}</span>}
           {manage && (
             <ActionForm action={incidentStatusAction.bind(null, slug, i.id)} className="rs-row">
               <select className="rs-select" name="status" defaultValue={i.status} aria-label="Case status" style={{ width: 140, height: 28, padding: "0 8px" }}>
@@ -99,7 +103,9 @@ export default async function IncidentPage({ params }: { params: Promise<{ org: 
             ))}
           </div>
           <p className="rs-small rs-muted" style={{ padding: "0 16px 14px", margin: 0 }}>
-            Relaseal does not submit reports. Submit in the ENISA portal, then record the submission in the timeline.
+            The SRP has no API: copy the fields of each stage into the portal (EU Login, English only), then record the submission below. Reports go to the CSIRT of
+            your main establishment (Spain: INCIBE-CERT) and to ENISA.
+            {!view.manufacturer.declared && " Set the manufacturer name in the product profile; the organization name is used meanwhile."}
           </p>
         </section>
       )}
@@ -181,6 +187,36 @@ export default async function IncidentPage({ params }: { params: Promise<{ org: 
                 )}
               </div>
             </div>
+            {reportable && (() => {
+              const sheet =
+                st.stage === "user_notice"
+                  ? []
+                  : srpSheet({
+                      kind: i.kind as "actively_exploited_vulnerability" | "severe_incident",
+                      stage: st.stage,
+                      incident: { reference: i.reference, title: i.title, awareAt: i.awareAt, correctiveMeasureAt: i.correctiveMeasureAt, vulnerabilityId: i.vulnerabilityId },
+                      manufacturer: view.manufacturer,
+                      products: view.affected.map((a) => ({ name: a.productName, version: a.version })),
+                      content: values,
+                      draft: saved ? { revision: saved.revision, digest: saved.digest } : null,
+                    });
+              return (
+                <SrpPanel
+                  sheet={sheet}
+                  missing={missingRequired(sheet)}
+                  nonEnglish={sheet.filter((f) => f.source !== "Relaseal" && looksNonEnglish(f.value)).map((f) => f.label)}
+                  submissions={view.submissions.filter((x) => x.stage === st.stage)}
+                  members={members}
+                  due={view.deadlines.find((d) => d.stage === st.stage)?.due ?? null}
+                  srpId={i.srpNotificationId}
+                  usersStage={st.stage === "user_notice"}
+                  allowPec={st.stage === "notification" && i.kind === "actively_exploited_vulnerability"}
+                  canManage={manage}
+                  hasDraft={Boolean(saved)}
+                  action={submissionAction.bind(null, slug, i.id, st.stage)}
+                />
+              );
+            })()}
           </section>
         );
       })}
@@ -200,7 +236,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ org: 
           {manage && (
             <ActionForm action={incidentEventAction.bind(null, slug, i.id)} resetOnSuccess>
               <label className="rs-field"><span>Event</span>
-                <select className="rs-select" name="kind" defaultValue="note">{Object.entries(EVENT_KINDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+                <select className="rs-select" name="kind" defaultValue="note">{Object.entries(EVENT_KINDS).filter(([k]) => !k.startsWith("submitted_") && k !== "users_informed").map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
               </label>
               <label className="rs-field"><span>When (local time, optional)</span><input className="rs-input" type="datetime-local" name="occurredAt" /></label>
               <label className="rs-field"><span>Details</span><textarea className="rs-textarea" name="body" placeholder="E.g. SRP reference number, what was communicated…" /></label>

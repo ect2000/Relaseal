@@ -498,3 +498,4 @@ export const webhookDeliveries = rs.table("webhook_deliveries", {
 
 export * from "./schema-phase2";
 export * from "./schema-phase3";
+export * from "./schema-cra";

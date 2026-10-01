@@ -1,6 +1,9 @@
 import Link from "next/link";
-import { LayoutDashboard, Box, ShieldAlert, ScrollText, Settings, Search, BookCheck, Siren, MessageSquareText, GitBranch } from "lucide-react";
+import { LayoutDashboard, Box, ShieldAlert, ScrollText, Settings, Search, BookCheck, Siren, MessageSquareText, GitBranch, Megaphone, FileWarning } from "lucide-react";
 import { pendingCounts } from "@/server/services/discovery";
+import { eq, sql } from "drizzle-orm";
+import { withOrg } from "@/server/db/client";
+import { vulnerabilityReports } from "@/server/db/schema";
 import { Brand } from "@/components/ui";
 import { NavLinks, MenuToggle } from "@/components/app/nav";
 import { requireOrg, userOrganizations } from "@/server/auth/guard";
@@ -9,7 +12,11 @@ import { logout } from "../../(auth)/actions";
 export default async function OrgLayout({ children, params }: { children: React.ReactNode; params: Promise<{ org: string }> }) {
   const { org: slug } = await params;
   const ctx = await requireOrg(slug);
-  const [orgs, pending] = await Promise.all([userOrganizations(ctx.user.id), pendingCounts(ctx.org.id)]);
+  const [orgs, pending, newReports] = await Promise.all([
+    userOrganizations(ctx.user.id),
+    pendingCounts(ctx.org.id),
+    withOrg(ctx.org.id, async (tx) => (await tx.select({ n: sql<number>`count(*)::int` }).from(vulnerabilityReports).where(eq(vulnerabilityReports.status, "new")))[0]?.n ?? 0),
+  ]);
   const newRepos = [...pending.values()].reduce((a, b) => a + b, 0);
   const base = `/app/${slug}`;
   return (
@@ -37,6 +44,8 @@ export default async function OrgLayout({ children, params }: { children: React.
             { href: `${base}/repositories`, label: "Repositories", icon: <GitBranch size={15} />, badge: newRepos },
             { href: `${base}/vulnerabilities`, label: "Vulnerabilities", icon: <ShieldAlert size={15} /> },
             { href: `${base}/incidents`, label: "Incidents", icon: <Siren size={15} /> },
+            { href: `${base}/disclosure`, label: "Disclosure", icon: <FileWarning size={15} />, badge: newReports },
+            { href: `${base}/advisories`, label: "Advisories", icon: <Megaphone size={15} /> },
             { href: `${base}/compliance`, label: "Compliance", icon: <BookCheck size={15} /> },
             { href: `${base}/assistant`, label: "Ask Relaseal", icon: <MessageSquareText size={15} /> },
             { href: `${base}/audit`, label: "Audit log", icon: <ScrollText size={15} /> },

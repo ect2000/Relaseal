@@ -18,11 +18,26 @@ export interface StageDef {
 const common = {
   sensitivity: { key: "sensitivity", label: "Sensitivity of the information (where applicable)", required: false },
   memberStates: { key: "member_states", label: "Member States where the product was made available (where applicable)", required: false },
+  title: { key: "title", label: "Title (SRP)", required: true },
 };
 
 export const STAGES: Record<Exclude<IncidentKind, "vulnerability_case">, StageDef[]> = {
   actively_exploited_vulnerability: [
-    { stage: "early_warning", title: "Early warning", reference: "Art 14(2)(a)", deadline: "24 hours after awareness", fields: [{ key: "summary", label: "Summary of the actively exploited vulnerability", required: true }, common.memberStates] },
+    {
+      stage: "early_warning",
+      title: "Early warning",
+      reference: "Art 14(2)(a)",
+      deadline: "24 hours after awareness",
+      fields: [
+        common.title,
+        { key: "summary", label: "Summary of the actively exploited vulnerability", required: true },
+        common.memberStates,
+        { key: "cve_id", label: "CVE ID (where available)", required: false },
+        { key: "euvd_id", label: "EUVD ID (where available)", required: false },
+        { key: "component", label: "Affected component (where known)", required: false },
+        { key: "attack_vector", label: "Attack vector (where known)", required: false },
+      ],
+    },
     {
       stage: "notification",
       title: "Vulnerability notification",
@@ -34,6 +49,7 @@ export const STAGES: Record<Exclude<IncidentKind, "vulnerability_case">, StageDe
         { key: "measures_taken", label: "Corrective or mitigating measures taken", required: true },
         { key: "user_measures", label: "Corrective or mitigating measures users can take", required: true },
         common.sensitivity,
+        { key: "pec_reasons", label: "Particular Exceptional Circumstances — reasons (only if you invoke PEC, Art 14(2)(b) last subparagraph)", required: false },
       ],
     },
     {
@@ -54,7 +70,12 @@ export const STAGES: Record<Exclude<IncidentKind, "vulnerability_case">, StageDe
       title: "Early warning",
       reference: "Art 14(4)(a)",
       deadline: "24 hours after awareness",
-      fields: [{ key: "malicious_suspected", label: "Whether the incident is suspected of being caused by unlawful or malicious acts", required: true }, common.memberStates],
+      fields: [
+        common.title,
+        { key: "summary", label: "Summary of the severe incident", required: true },
+        { key: "malicious_suspected", label: "Whether the incident is suspected of being caused by unlawful or malicious acts", required: true },
+        common.memberStates,
+      ],
     },
     {
       stage: "notification",

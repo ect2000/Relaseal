@@ -35,6 +35,13 @@ export function render(type: string, p: Payload, orgName: string, base: string):
         text: `Relaseal found ${count} repositor${count === 1 ? "y" : "ies"} not tracked yet:\n\n${names.map((n) => `- ${n}`).join("\n")}${count > names.length ? `\n…and ${count - names.length} more` : ""}\n\nImport them with one click: ${base}/repositories${footer}`,
       };
     }
+    case "vulnerability.reported":
+      return {
+        subject: `[Relaseal] New vulnerability report: ${p.title}`,
+        text: `A vulnerability report arrived through your public disclosure channel. Acknowledge it within the time your policy promises and decide whether to open a case.
+
+Review: ${base}/disclosure${footer}`,
+      };
     case "support_period.expiring":
       return {
         subject: `[Relaseal] Support period of ${p.product} ends ${p.supportEnd}`,

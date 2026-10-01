@@ -33,6 +33,7 @@ export default async function ProductLayout({ children, params }: { children: Re
           { href: `${base}/compliance`, label: "Compliance map" },
           { href: `${base}/risks`, label: "Risks" },
           { href: `${base}/technical-file`, label: "Technical file" },
+          { href: `${base}/declaration`, label: "EU declaration" },
           { href: `${base}/diff`, label: "Diff" },
         ]}
       />

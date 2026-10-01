@@ -10,7 +10,7 @@ import { attachDocument } from "@/server/services/governance";
 import { saveRisk, setRiskStatus } from "@/server/services/risks";
 import { decide } from "@/server/services/approvals";
 import { saveTechnicalFileVersion } from "@/server/services/techfile";
-import { createIncident, addIncidentEvent, saveReport, setIncidentStatus, linkIncidentRelease } from "@/server/services/incidents";
+import { createIncident, addIncidentEvent, saveReport, setIncidentStatus, linkIncidentRelease, recordSubmission } from "@/server/services/incidents";
 import type { ActionState } from "@/components/app/forms";
 import type { ApprovalSubject } from "@/server/db/schema";
 
@@ -232,5 +232,21 @@ export async function reportAction(slug: string, incidentId: string, stage: stri
     const content = Object.fromEntries(keys.map((k) => [k, text(data, `f_${k}`, 8000)]));
     const r = await withOrg(actor.orgId, (tx) => saveReport(tx, actor, uuid(incidentId), stage, content));
     return `Draft revision ${r.revision} saved. Approve it before submitting in the ENISA portal.`;
+  });
+}
+
+export async function submissionAction(slug: string, incidentId: string, stage: string, _: ActionState, data: FormData) {
+  return run(slug, "framework.manage", async (_c, actor) => {
+    const at = text(data, "submittedAt", 40);
+    const r = await withOrg(actor.orgId, (tx) =>
+      recordSubmission(tx, actor, uuid(incidentId), {
+        stage,
+        submittedAt: at ? new Date(at).toISOString() : null,
+        externalReference: text(data, "reference", 100),
+        pecReasons: text(data, "pecReasons", 4000),
+        note: text(data, "note", 4000),
+      }),
+    );
+    return r.channel === "users" ? "Recorded: impacted users informed." : `Recorded: submitted to the ENISA SRP (notification ${r.externalReference}).`;
   });
 }

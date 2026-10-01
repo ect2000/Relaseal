@@ -22,6 +22,8 @@ export const EVENT_TYPES = [
   "incident.deadline_approaching",
   "support_period.expiring",
   "repositories.discovered",
+  "vulnerability.reported",
+  "advisory.published",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

@@ -166,6 +166,7 @@ export const incidents = rs.table("incidents", {
   awareAt: ts("aware_at").notNull(),
   correctiveMeasureAt: ts("corrective_measure_at"),
   notificationSubmittedAt: ts("notification_submitted_at"),
+  srpNotificationId: text("srp_notification_id"),
   summary: text("summary").notNull().default(""),
   ownerUserId: uuid("owner_user_id"),
   createdBy: uuid("created_by").notNull(),
@@ -209,7 +210,7 @@ export const incidentReports = rs.table("incident_reports", {
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
-export type ApprovalSubject = "risk_revision" | "technical_document_version" | "incident_report" | "scope_assessment";
+export type ApprovalSubject = "risk_revision" | "technical_document_version" | "incident_report" | "scope_assessment" | "conformity_declaration" | "security_advisory";
 
 export const decisionApprovals = rs.table("decision_approvals", {
   id: uuid("id").primaryKey().defaultRandom(),

@@ -2,14 +2,16 @@
 // reporting drafts. Relaseal never submits to authorities; humans submit via the
 // ENISA Single Reporting Platform and record the submission here.
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import type { Tx } from "../db/client";
+import { systemDb, type Tx } from "../db/client";
 import {
   componentVersions,
   components,
   incidentEvents,
   incidentReleases,
   incidentReports,
+  incidentSubmissions,
   incidents,
+  organizations,
   products,
   releases,
   vulnerabilities,
@@ -91,6 +93,75 @@ export async function addIncidentEvent(tx: Tx, actor: Actor, incidentId: string,
   await audit(tx, actor, `incident.${kind}`, "incident", incidentId, { occurredAt: occurredAt.toISOString() });
 }
 
+const SRP_STAGES: ReportStage[] = ["early_warning", "notification", "final_report", "intermediate"];
+
+/**
+ * Records that a report stage was submitted (in ENISA's SRP, or to users). Links the
+ * exact draft revision, so the evidence shows what was sent and when. Append-only.
+ */
+export async function recordSubmission(
+  tx: Tx,
+  actor: Actor,
+  incidentId: string,
+  input: { stage: string; submittedAt?: string | null; externalReference?: string | null; pecReasons?: string | null; note?: string | null },
+) {
+  if (!actor.userId) throw new ServiceError("Sign in required.", "forbidden");
+  const [inc] = await tx.select().from(incidents).where(eq(incidents.id, incidentId)).for("update");
+  if (!inc) throw new ServiceError("Case not found.", "not_found");
+  const def = stagesFor(inc.kind).find((s) => s.stage === input.stage);
+  if (!def) throw new ServiceError("This report stage does not apply to the case type.");
+  const stage = def.stage;
+  const [draft] = await tx
+    .select()
+    .from(incidentReports)
+    .where(and(eq(incidentReports.incidentId, incidentId), eq(incidentReports.stage, stage)))
+    .orderBy(desc(incidentReports.revision))
+    .limit(1);
+  if (!draft) throw new ServiceError("Save the draft for this stage first, so the record shows exactly what was submitted.");
+  const submittedAt = input.submittedAt ? new Date(input.submittedAt) : new Date();
+  if (Number.isNaN(submittedAt.getTime())) throw new ServiceError("Invalid submission time.");
+  if (submittedAt.getTime() > Date.now() + 5 * 60_000) throw new ServiceError("The submission time cannot be in the future.");
+  if (submittedAt < inc.awareAt) throw new ServiceError("The submission time is before the moment of awareness.");
+  const previous = await tx.select({ stage: incidentSubmissions.stage }).from(incidentSubmissions).where(eq(incidentSubmissions.incidentId, incidentId));
+  const done = new Set(previous.map((p) => p.stage));
+  const srp = SRP_STAGES.includes(stage);
+  let reference = (input.externalReference ?? "").trim().slice(0, 100) || null;
+  if (srp) {
+    if (stage === "notification" && !done.has("early_warning")) throw new ServiceError("Record the early warning first (the SRP requires it before the 72-hour notification).");
+    if (stage === "final_report" && !done.has("notification")) throw new ServiceError("Record the 72-hour notification first (the SRP requires it before the final report).");
+    if (reference && inc.srpNotificationId && reference !== inc.srpNotificationId)
+      throw new ServiceError(`This case is linked to SRP notification ${inc.srpNotificationId}. Follow-up reports are submitted on the same notification.`);
+    reference ??= inc.srpNotificationId;
+    if (!reference) throw new ServiceError("Enter the Notification ID the SRP showed after submitting the early warning.");
+  }
+  const pecReasons = stage === "notification" && inc.kind === "actively_exploited_vulnerability" ? (input.pecReasons ?? "").trim().slice(0, 4000) : "";
+  const [row] = await tx
+    .insert(incidentSubmissions)
+    .values({
+      organizationId: actor.orgId,
+      incidentId,
+      stage,
+      channel: srp ? "enisa_srp" : "users",
+      reportId: draft.id,
+      reportDigest: draft.digest,
+      externalReference: reference,
+      submittedAt,
+      pecInvoked: Boolean(pecReasons),
+      pecReasons,
+      note: (input.note ?? "").trim().slice(0, 4000),
+      submittedBy: actor.userId,
+    })
+    .returning();
+  if (srp && !inc.srpNotificationId && reference) await tx.update(incidents).set({ srpNotificationId: reference }).where(eq(incidents.id, incidentId));
+  await addIncidentEvent(tx, actor, incidentId, {
+    kind: srp ? `submitted_${stage}` : "users_informed",
+    body: `${srp ? `ENISA SRP notification ${reference}` : "Impacted users informed"} · draft revision ${draft.revision} (${draft.digest})${pecReasons ? " · PEC invoked" : ""}`,
+    occurredAt: submittedAt.toISOString(),
+  });
+  await audit(tx, actor, "incident.submission_recorded", "incident", incidentId, { stage, reference, revision: draft.revision, digest: draft.digest, submittedAt: submittedAt.toISOString(), pec: Boolean(pecReasons) });
+  return row;
+}
+
 export async function setIncidentStatus(tx: Tx, actor: Actor, incidentId: string, status: string) {
   const s = (["open", "reporting", "monitoring", "closed"] as const).find((x) => x === status);
   if (!s) throw new ServiceError("Unknown status.");
@@ -119,6 +190,17 @@ export async function loadIncident(tx: Tx, incidentId: string) {
     .where(eq(incidentReleases.incidentId, incidentId));
   const events = await tx.select().from(incidentEvents).where(eq(incidentEvents.incidentId, incidentId)).orderBy(incidentEvents.occurredAt);
   const reports = await tx.select().from(incidentReports).where(eq(incidentReports.incidentId, incidentId)).orderBy(desc(incidentReports.revision));
+  const submissions = await tx.select().from(incidentSubmissions).where(eq(incidentSubmissions.incidentId, incidentId)).orderBy(incidentSubmissions.submittedAt);
+  // Manufacturer for the SRP: the affected product's declared manufacturer, else the organization.
+  const [mfr] = affected.length
+    ? await tx
+        .select({ name: products.manufacturerName, address: products.manufacturerAddress })
+        .from(products)
+        .where(and(eq(products.slug, affected[0].productSlug), sql`${products.manufacturerName} is not null`))
+        .limit(1)
+    : [];
+  const [org] = await systemDb().select({ name: organizations.name }).from(organizations).where(eq(organizations.id, inc.organizationId));
+  const manufacturer = { name: mfr?.name ?? org?.name ?? "", address: mfr?.address ?? null, declared: Boolean(mfr?.name) };
   const latestByStage = new Map<string, (typeof reports)[number]>();
   for (const r of reports) if (!latestByStage.has(r.stage)) latestByStage.set(r.stage, r);
   const approvals = new Map<string, Awaited<ReturnType<typeof approvalsFor>>>();
@@ -157,6 +239,8 @@ export async function loadIncident(tx: Tx, incidentId: string) {
     affected,
     events,
     reports,
+    submissions,
+    manufacturer,
     latestByStage,
     approvals,
     findings: findings.map((f) => ({ ...f, decision: decisions.find((d) => d.occurrenceId === f.occurrenceId) ?? null })),
@@ -187,6 +271,10 @@ export function prefill(view: Awaited<ReturnType<typeof loadIncident>>, stage: R
     update: fixes ? `Fixed component version(s): ${fixes}.` : "",
     mitigations,
     initial_assessment: i.summary,
+    title: i.title,
+    cve_id: i.vulnerabilityId?.startsWith("CVE-") ? i.vulnerabilityId : "",
+    euvd_id: i.vulnerabilityId?.startsWith("EUVD-") ? i.vulnerabilityId : "",
+    component: comp,
   };
   const fields = stagesFor(i.kind).find((s) => s.stage === stage)?.fields ?? [];
   return Object.fromEntries(fields.map((f) => [f.key, base[f.key] ?? ""]));
