@@ -50,7 +50,7 @@ export default async function Settings({ params, searchParams }: { params: Promi
       <div className="rs-head">
         <div>
           <h1 className="rs-h1">Settings</h1>
-          <p className="rs-sub">{ctx.org.name} · <span className="rs-mono">{slug}</span> · <a className="rs-link" href={`/app/${slug}/settings/developers`}>API &amp; webhooks</a> · <a className="rs-link" href={`/app/${slug}/frameworks`}>Frameworks</a></p>
+          <p className="rs-sub">{ctx.org.name} · <span className="rs-mono">{slug}</span> · <a className="rs-link" href={`/app/${slug}/settings/developers`}>API &amp; webhooks</a> · <a className="rs-link" href={`/app/${slug}/settings/sso`}>Single sign-on</a> · <a className="rs-link" href={`/app/${slug}/frameworks`}>Frameworks</a></p>
         </div>
       </div>
       {github === "connected" && <p className="rs-alert ok">GitHub App installation connected. <a className="rs-link" href={`/app/${slug}/repositories`}>Import its repositories →</a></p>}

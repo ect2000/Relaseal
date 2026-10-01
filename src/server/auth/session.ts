@@ -17,14 +17,16 @@ export interface SessionUser {
   id: string;
   email: string;
   name: string;
+  /** TOTP enabled, or signed in through SSO (the identity provider enforces strong authentication). */
   mfa: boolean;
+  sso: boolean;
 }
 
-export async function createSession(userId: string) {
+export async function createSession(userId: string, via: { method: "password" | "sso"; ssoOrganizationId?: string | null } = { method: "password" }) {
   const token = randomBytes(32).toString("base64url");
   const ua = (await headers()).get("user-agent")?.slice(0, 256) ?? null;
   const expiresAt = new Date(Date.now() + TTL_MS);
-  await systemDb().insert(sessions).values({ userId, tokenHash: hashToken(token), expiresAt, userAgent: ua });
+  await systemDb().insert(sessions).values({ userId, tokenHash: hashToken(token), expiresAt, userAgent: ua, authMethod: via.method, ssoOrganizationId: via.ssoOrganizationId ?? null });
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     secure: SECURE,
@@ -39,7 +41,7 @@ export const currentUser = cache(async (): Promise<SessionUser | null> => {
   if (!token || token.length > 100) return null;
   const db = systemDb();
   const [row] = await db
-    .select({ sid: sessions.id, lastSeen: sessions.lastSeenAt, id: users.id, email: users.email, name: users.name, mfaAt: users.totpEnabledAt })
+    .select({ sid: sessions.id, lastSeen: sessions.lastSeenAt, method: sessions.authMethod, id: users.id, email: users.email, name: users.name, mfaAt: users.totpEnabledAt })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.tokenHash, hashToken(token)), gt(sessions.expiresAt, new Date()), isNull(users.disabledAt)))
@@ -47,7 +49,7 @@ export const currentUser = cache(async (): Promise<SessionUser | null> => {
   if (!row) return null;
   if (Date.now() - row.lastSeen.getTime() > 3600_000)
     await db.update(sessions).set({ lastSeenAt: new Date() }).where(eq(sessions.id, row.sid));
-  return { id: row.id, email: row.email, name: row.name, mfa: !!row.mfaAt };
+  return { id: row.id, email: row.email, name: row.name, mfa: !!row.mfaAt || row.method === "sso", sso: row.method === "sso" };
 });
 
 /** Signs the user out everywhere except, optionally, the current session. */

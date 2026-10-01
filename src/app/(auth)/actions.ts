@@ -10,8 +10,9 @@ import { clientIp, createSession, destroySession, withinRateLimit } from "@/serv
 import type { ActionState } from "@/components/app/forms";
 import { log } from "@/server/log";
 import { verifySecondFactor } from "@/server/auth/mfa";
+import { ssoEnforcedFor, ssoForEmail } from "@/server/auth/sso";
 
-export type LoginState = (ActionState & { mfa?: boolean }) | null;
+export type LoginState = (ActionState & { mfa?: boolean; sso?: string }) | null;
 
 /** Only same-site app paths are accepted as post-login destinations. */
 function safeNext(raw: FormDataEntryValue | null): string {
@@ -64,6 +65,9 @@ export async function login(_: LoginState, data: FormData): Promise<LoginState> 
     log.warn("auth.login_failed", { reason: !user ? "unknown_user" : user.disabled ? "disabled" : "bad_password" });
     return { ok: false, message: "Email or password is incorrect." };
   }
+  // Organizations that enforce SSO: members sign in through their identity provider.
+  const enforced = await ssoEnforcedFor(user.id, email);
+  if (enforced) return { ok: false, sso: `/api/sso/start?org=${enforced}&next=${encodeURIComponent(safeNext(data.get("next")))}`, message: "Your organization requires single sign-on." };
   if (user.mfaAt) {
     const code = String(data.get("code") ?? "").trim().slice(0, 20);
     if (!code) return { ok: false, mfa: true, message: "Enter the code from your authenticator app (or a recovery code)." };
@@ -79,4 +83,19 @@ export async function login(_: LoginState, data: FormData): Promise<LoginState> 
 export async function logout() {
   await destroySession();
   redirect("/login");
+}
+
+export type SsoState = { ok: boolean; message?: string } | null;
+
+/** "Sign in with SSO": finds the organization by work email domain (verified) or slug. */
+export async function ssoLookup(_: SsoState, data: FormData): Promise<SsoState> {
+  if (!productConfigured()) return { ok: false, message: "The product workspace is not configured on this deployment." };
+  const input = String(data.get("identifier") ?? "").trim().toLowerCase().slice(0, 254);
+  const next = safeNext(data.get("next"));
+  if (!(await withinRateLimit(`sso-lookup:${await clientIp()}`, 30, 900))) return { ok: false, message: "Too many attempts. Wait a few minutes." };
+  let slug: string | null = null;
+  if (input.includes("@")) slug = (await ssoForEmail(input))?.slug ?? null;
+  else if (/^[a-z0-9-]{2,80}$/.test(input)) slug = input;
+  if (!slug) return { ok: false, message: "No single sign-on is set up for that email domain. Use your password, or ask your administrator." };
+  redirect(`/api/sso/start?org=${slug}&next=${encodeURIComponent(next)}`);
 }

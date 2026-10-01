@@ -33,7 +33,10 @@ export function LoginForm({ action, next }: { action: (s: LoginState, d: FormDat
         </label>
       )}
       <button type="submit" className="rs-btn primary" disabled={pending}>{pending ? "Signing in…" : "Sign in"}</button>
-      <div aria-live="polite">{state?.message && <p className={`rs-alert ${state.mfa && !state.message.includes("not valid") ? "info" : "error"}`}>{state.message}</p>}</div>
+      <div aria-live="polite">
+        {state?.message && <p className={`rs-alert ${state.mfa && !state.message.includes("not valid") ? "info" : "error"}`}>{state.message}</p>}
+        {state?.sso && <p><a className="rs-btn primary" href={state.sso}>Continue with single sign-on</a></p>}
+      </div>
     </form>
   );
 }

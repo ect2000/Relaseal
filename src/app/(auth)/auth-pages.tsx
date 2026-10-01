@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Brand } from "@/components/ui";
 import { ActionForm, SubmitButton } from "@/components/app/forms";
-import { login, signup } from "./actions";
+import { login, signup, ssoLookup } from "./actions";
 import { LoginForm } from "./login-form";
 import { env, productConfigured } from "@/server/env";
 import "../app/product.css";
@@ -28,11 +28,45 @@ export function LoginPage({ next }: { next?: string }) {
         ) : (
           <LoginForm action={login} next={next ?? "/app"} />
         )}
+        {configured && (
+          <p className="rs-sub rs-small" style={{ marginTop: 14 }}>
+            <Link className="rs-link" href={`/sso${next ? `?next=${encodeURIComponent(next)}` : ""}`}>Sign in with SSO</Link>
+          </p>
+        )}
         {configured && env().ALLOW_SIGNUP === "true" && (
           <p className="rs-sub rs-small" style={{ marginTop: 18 }}>
             New to Relaseal? <Link className="rs-link" href="/signup">Create an account</Link>
           </p>
         )}
+      </div>
+    </main>
+  );
+}
+
+export function SsoPage({ next, error }: { next?: string; error?: string }) {
+  const configured = productConfigured();
+  return (
+    <main id="main" className="rs-auth">
+      <div className="rs-auth-card">
+        <Brand />
+        <h1 className="rs-h1">Single sign-on</h1>
+        <p className="rs-sub" style={{ marginBottom: 20 }}>Sign in through your organization&apos;s identity provider.</p>
+        {error && <p className="rs-alert error">{error === "unknown" ? "No single sign-on is set up for that organization." : error === "config" ? "Single sign-on is not configured correctly. Contact your administrator." : error}</p>}
+        {!configured ? (
+          <NotConfigured />
+        ) : (
+          <ActionForm action={ssoLookup}>
+            <input type="hidden" name="next" value={next ?? "/app"} />
+            <label className="rs-field">
+              <span>Work email or organization ID</span>
+              <input className="rs-input" name="identifier" required autoComplete="email" placeholder="you@company.com" />
+            </label>
+            <div className="rs-row"><SubmitButton className="rs-btn primary" pendingLabel="Redirecting…">Continue</SubmitButton></div>
+          </ActionForm>
+        )}
+        <p className="rs-sub rs-small" style={{ marginTop: 14 }}>
+          <Link className="rs-link" href="/login">Sign in with email and password</Link>
+        </p>
       </div>
     </main>
   );

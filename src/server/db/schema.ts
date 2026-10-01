@@ -39,6 +39,7 @@ export const users = rs.table("users", {
   totpEnabledAt: ts("totp_enabled_at"),
   totpLastStep: bigint("totp_last_step", { mode: "number" }),
   recoveryCodeHashes: text("recovery_code_hashes").array().notNull().default([]),
+  authSource: text("auth_source").$type<"password" | "sso">().notNull().default("password"),
 });
 
 export const sessions = rs.table("sessions", {
@@ -49,6 +50,8 @@ export const sessions = rs.table("sessions", {
   expiresAt: ts("expires_at").notNull(),
   lastSeenAt: ts("last_seen_at").notNull().defaultNow(),
   userAgent: text("user_agent"),
+  authMethod: text("auth_method").$type<"password" | "sso">().notNull().default("password"),
+  ssoOrganizationId: uuid("sso_organization_id"),
 });
 
 export const authRateLimits = rs.table("auth_rate_limits", {
@@ -501,3 +504,4 @@ export const webhookDeliveries = rs.table("webhook_deliveries", {
 export * from "./schema-phase2";
 export * from "./schema-phase3";
 export * from "./schema-cra";
+export * from "./schema-enterprise";
