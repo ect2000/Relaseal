@@ -267,7 +267,10 @@ export function VulnerabilitiesTab({ p, ctx, members }: P & { members: Map<strin
         </span>
       </header>
       {p.latestScan.status === "failed" && <p className="rs-alert error" style={{ margin: 12 }}>Latest scan failed: {p.latestScan.error}</p>}
-      {p.findings.length === 0 ? (
+      {p.latestScan.status === "running" && (
+        <p className="rs-alert info" style={{ margin: 12 }}>A vulnerability scan is in progress. Findings below are from the previous completed scan; refresh in a moment.</p>
+      )}
+      {p.findings.length === 0 && p.latestScan.status === "running" ? null : p.findings.length === 0 ? (
         <div className="rs-empty"><strong>No known vulnerabilities</strong>OSV reported no advisories for the components of this release at scan time.</div>
       ) : (
         p.findings.map((f) => (
@@ -551,7 +554,11 @@ export function GovernanceTab({ p, ctx, members }: P & { members: Map<string, st
                 <label className="rs-field"><span>Comment (optional)</span><textarea className="rs-textarea" name="comment" maxLength={4000} /></label>
                 <div className="rs-row">
                   {latest?.decision === "approved" && <SubmitButton className="rs-btn danger" name="decision" value="revoked" pendingLabel="Revoking…">Revoke</SubmitButton>}
-                  <SubmitButton name="decision" value="approved" pendingLabel="Approving…">Approve at this digest</SubmitButton>
+                  {blocking.length ? (
+                    <button type="button" className="rs-btn primary" disabled aria-disabled>Approve at this digest</button>
+                  ) : (
+                    <SubmitButton name="decision" value="approved" pendingLabel="Approving…">Approve at this digest</SubmitButton>
+                  )}
                 </div>
               </ActionForm>
             </>

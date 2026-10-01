@@ -15,6 +15,35 @@ const BATCH = 500;
 
 type J = Record<string, unknown>;
 
+/**
+ * OSV can return several records for one underlying issue (e.g. two GHSA ids that
+ * alias each other and share a CVE). Collapse records sharing any identifier so each
+ * issue is triaged once; aliases and fixed versions are merged into the kept record.
+ */
+export function collapseAliases(records: VulnerabilityRecord[]): VulnerabilityRecord[] {
+  const kept: { rec: VulnerabilityRecord; ids: Set<string> }[] = [];
+  for (const r of [...records].sort((a, b) => a.id.localeCompare(b.id))) {
+    const ids = new Set([r.id, ...r.aliases]);
+    const hit = kept.find((k) => [...ids].some((i) => k.ids.has(i)));
+    if (!hit) {
+      kept.push({ rec: { ...r, aliases: [...r.aliases] }, ids });
+      continue;
+    }
+    ids.forEach((i) => hit.ids.add(i));
+    hit.rec.aliases = [...hit.ids].filter((i) => i !== hit.rec.id).sort();
+    hit.rec.fixedVersions = [...new Set([...hit.rec.fixedVersions, ...r.fixedVersions])];
+    const rank = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3, UNKNOWN: 4 };
+    if (rank[r.severity] < rank[hit.rec.severity]) hit.rec.severity = r.severity;
+  }
+  return kept.map((k) => k.rec);
+}
+
+/** Drops Go pseudo-versions / dev builds when released versions are also listed. */
+export function preferReleasedVersions(list: string[]): string[] {
+  const released = list.filter((v) => !/-(dev|0)\.\d{14}-[0-9a-f]{12}$/.test(v) && !/-\d{14}-[0-9a-f]{12}$/.test(v));
+  return released.length ? released : list;
+}
+
 /** Maps an OSV record to the normalized shape; severity from database_specific or CVSS. */
 export function normalizeOsv(v: J, query?: VulnerabilityQuery): VulnerabilityRecord {
   const dbs = (v.database_specific ?? {}) as J;
@@ -49,7 +78,7 @@ export function normalizeOsv(v: J, query?: VulnerabilityQuery): VulnerabilityRec
       .map((r) => r.url)
       .filter((u): u is string => typeof u === "string" && /^https?:\/\//.test(u))
       .slice(0, 10),
-    fixedVersions: [...fixed].slice(0, 20),
+    fixedVersions: preferReleasedVersions([...fixed]).slice(0, 20),
   };
 }
 
@@ -112,10 +141,12 @@ export class OsvProvider implements VulnerabilityProvider {
       }
       batch.forEach((r, j) => {
         const q = queries[chunk[j].i];
-        results[chunk[j].i] = (Array.isArray(r.vulns) ? (r.vulns as J[]) : [])
-          .map((v) => detail.get(String(v.id)))
-          .filter((v): v is J => !!v && !v.withdrawn)
-          .map((v) => normalizeOsv(v, q));
+        results[chunk[j].i] = collapseAliases(
+          (Array.isArray(r.vulns) ? (r.vulns as J[]) : [])
+            .map((v) => detail.get(String(v.id)))
+            .filter((v): v is J => !!v && !v.withdrawn)
+            .map((v) => normalizeOsv(v, q)),
+        );
       });
     }
     return results;

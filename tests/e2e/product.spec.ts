@@ -1,0 +1,82 @@
+import { test, expect } from "@playwright/test";
+import path from "node:path";
+import { TEST_USER } from "./fixtures";
+
+// Phase 1 critical path against a real database:
+// sign up → organization → product → release → SBOM → Release Passport → decisions → export.
+test.skip(!process.env.E2E_DATABASE_URL, "E2E_DATABASE_URL not set; product workspace disabled");
+
+test("signup → org → product → release → SBOM → passport → export", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+
+  await page.goto("/signup");
+  await page.getByLabel("Name").fill(TEST_USER.name);
+  await page.getByLabel("Work email").fill(TEST_USER.email);
+  await page.getByLabel("Password").fill(TEST_USER.password);
+  await page.getByRole("button", { name: "Create account" }).click();
+
+  await expect(page.getByRole("heading", { name: "Name your organization" })).toBeVisible();
+  await page.getByLabel("Organization name").fill("Northstar Devices GmbH (E2E)");
+  await page.getByRole("button", { name: "Create organization" }).click();
+  await expect(page.getByRole("heading", { name: "Add your first product" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Add product" }).click();
+  await page.getByLabel("Product name").fill("Northstar Agent");
+  await page.getByLabel("Product type").selectOption("desktop");
+  await page.getByRole("button", { name: "Create product" }).click();
+  await expect(page.getByRole("heading", { name: "Northstar Agent", level: 1 })).toBeVisible();
+
+  // Manual release (no repository): founding-pilot onboarding path.
+  await page.getByLabel("Version").fill("v3.8.12");
+  await page.getByLabel(/Commit SHA/).fill("f83ac21f83ac21f83ac21f83ac21f83ac21f83ac");
+  await page.getByRole("button", { name: "Add release" }).click();
+  await expect(page.getByText("Release v3.8.12 created.")).toBeVisible();
+  await page.getByRole("link", { name: "v3.8.12" }).click();
+
+  await expect(page.getByRole("heading", { name: "v3.8.12", level: 1 })).toBeVisible();
+  await expect(page.getByText("Evidence completeness").first()).toBeVisible();
+
+  await page.getByLabel(/CycloneDX or SPDX JSON/).setInputFiles(path.join(__dirname, "..", "fixtures", "sample.cdx.json"));
+  await page.getByRole("button", { name: "Import SBOM" }).click();
+  await expect(page.getByText(/SBOM imported: 4 components/)).toBeVisible();
+
+  await page.getByRole("link", { name: /Components/ }).click();
+  await expect(page.getByRole("cell", { name: "lodash", exact: true })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "WTFPL", exact: true }).first()).toBeVisible();
+
+  // The OSV scan runs as a background job right after the upload.
+  const passportUrl = page.url().split("?")[0];
+  await expect(async () => {
+    await page.goto(`${passportUrl}?tab=vulnerabilities`);
+    // lodash 4.17.20 has published advisories in OSV (e.g. CVE-2021-23337).
+    await expect(page.getByText("CVE-2021-23337").first()).toBeVisible({ timeout: 3000 });
+  }).toPass({ timeout: 45000 });
+
+  await page.goto(`${passportUrl}?tab=evidence`);
+  await expect(page.getByText(/Evidence ledger/)).toBeVisible();
+  await expect(page.getByText(/CycloneDX SBOM \(4 components\)/)).toBeVisible();
+
+  const res = await page.request.get(page.url().split("?")[0] + "/export?format=json");
+  expect(res.status()).toBe(200);
+  const doc = await res.json();
+  expect(doc.schema).toBe("relaseal.passport/v1");
+  expect(doc.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
+  expect(doc.release.commit).toBe("f83ac21f83ac21f83ac21f83ac21f83ac21f83ac");
+  expect(doc.sboms[0].components).toBe(4);
+  expect(doc.notice).toMatch(/not a certificate/);
+
+  await page.getByRole("link", { name: "Audit log" }).click();
+  await expect(page.getByText(/Chain verified/)).toBeVisible();
+  await expect(page.getByRole("cell", { name: "sbom.imported" })).toBeVisible();
+
+  // Unauthenticated access is redirected; foreign org slugs are not found.
+  const anon = await page.context().browser()!.newContext();
+  const anonPage = await anon.newPage();
+  const r = await anonPage.goto("http://localhost:3100/app/northstar-devices-gmbh-e2e");
+  expect(anonPage.url()).toContain("/login");
+  expect(r?.status()).toBeLessThan(500);
+  await anon.close();
+
+  expect(errors).toEqual([]);
+});

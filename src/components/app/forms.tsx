@@ -62,7 +62,14 @@ export function DecisionFields({ justifications, allowDecide }: { justifications
   const sync = () => {
     if (justRef.current && statusRef.current) justRef.current.hidden = statusRef.current.value !== "NOT_AFFECTED";
   };
-  useEffect(sync, []);
+  useEffect(() => {
+    sync();
+    // React resets forms after a successful action; re-evaluate visibility afterwards.
+    const form = statusRef.current?.form;
+    const onReset = () => setTimeout(sync, 0);
+    form?.addEventListener("reset", onReset);
+    return () => form?.removeEventListener("reset", onReset);
+  }, []);
   return (
     <>
       <label className="rs-field">

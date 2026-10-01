@@ -4,7 +4,7 @@ import { GitBranch, RefreshCw, GitCompare } from "lucide-react";
 import { eq } from "drizzle-orm";
 import { requireOrg } from "@/server/auth/guard";
 import { withOrg } from "@/server/db/client";
-import { providerConnections } from "@/server/db/schema";
+import { products, providerConnections } from "@/server/db/schema";
 import { getProductBySlug, productRepositories } from "@/server/services/products";
 import { productReleaseList } from "@/server/services/queries";
 import { EVIDENCE_REQUIREMENTS } from "@/server/domain/completeness";
@@ -15,6 +15,13 @@ import { ActionForm, SubmitButton } from "@/components/app/forms";
 import { ApprovalChip, Bar, When } from "@/components/app/bits";
 import { TYPE_LABEL } from "@/components/app/labels";
 import { addReleaseAction, connectRepositoryAction, syncRepositoryAction, updatePolicyAction } from "../../actions";
+
+export async function generateMetadata({ params }: { params: Promise<{ org: string; product: string }> }) {
+  const { org, product } = await params;
+  const ctx = await requireOrg(org);
+  const [row] = await withOrg(ctx.org.id, (tx) => tx.select({ name: products.name }).from(products).where(eq(products.slug, product)));
+  return { title: row?.name ?? "Product" };
+}
 
 export default async function ProductPage({ params }: { params: Promise<{ org: string; product: string }> }) {
   const { org: slug, product: productSlug } = await params;

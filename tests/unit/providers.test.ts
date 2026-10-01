@@ -206,3 +206,16 @@ test("logger redacts sensitive keys recursively", () => {
   assert.deepEqual(out.nested, { Authorization: "[redacted]", ok: 1 });
   assert.deepEqual(out.list, [{ password: "[redacted]" }]);
 });
+
+test("OSV alias groups collapse into one finding", async () => {
+  const { collapseAliases } = await import("../../src/server/providers/osv");
+  const base = { summary: null, cvssVector: null, publishedAt: null, modifiedAt: null, referenceUrls: [] };
+  const out = collapseAliases([
+    { ...base, id: "GHSA-r5fr-rjxr-66jc", aliases: ["CVE-2021-23337", "GHSA-35jh-r3h4-6jhm"], severity: "MEDIUM", fixedVersions: ["4.17.21"] },
+    { ...base, id: "GHSA-35jh-r3h4-6jhm", aliases: ["CVE-2021-23337"], severity: "HIGH", fixedVersions: ["4.17.21"] },
+    { ...base, id: "GHSA-29mw-wpgm-hmr9", aliases: ["CVE-2020-28500"], severity: "MEDIUM", fixedVersions: [] },
+  ]);
+  assert.deepEqual(out.map((r) => r.id), ["GHSA-29mw-wpgm-hmr9", "GHSA-35jh-r3h4-6jhm"]);
+  assert.equal(out[1].severity, "HIGH");
+  assert.deepEqual(out[1].aliases, ["CVE-2021-23337", "GHSA-r5fr-rjxr-66jc"]);
+});

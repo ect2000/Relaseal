@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Download, FileJson, Printer, ShieldCheck } from "lucide-react";
+import { eq } from "drizzle-orm";
 import { requireOrg } from "@/server/auth/guard";
+import { products, releases } from "@/server/db/schema";
 import { withOrg } from "@/server/db/client";
 import { loadPassport } from "@/server/services/passport";
 import { listMembers } from "@/server/services/orgs";
@@ -22,8 +24,13 @@ const TABS = [
 type Tab = (typeof TABS)[number][0];
 
 export async function generateMetadata({ params }: { params: Promise<{ org: string; release: string }> }) {
-  const { release } = await params;
-  return { title: `Release ${release.slice(0, 8)}` };
+  const { org, release } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(release)) return { title: "Release" };
+  const ctx = await requireOrg(org);
+  const [row] = await withOrg(ctx.org.id, (tx) =>
+    tx.select({ version: releases.version, product: products.name }).from(releases).innerJoin(products, eq(products.id, releases.productId)).where(eq(releases.id, release)),
+  );
+  return { title: row ? `${row.product} ${row.version}` : "Release" };
 }
 
 export default async function ReleasePassportPage({
