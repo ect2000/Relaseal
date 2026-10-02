@@ -17,6 +17,8 @@ import { Deadline } from "../deadline";
 import { decideAction, incidentEventAction, incidentReleaseAction, incidentStatusAction, reportAction, submissionAction } from "../../compliance-actions";
 import { looksNonEnglish, missingRequired, srpSheet } from "@/server/compliance/srp";
 import { SrpPanel } from "./srp-panel";
+import { IssueControl } from "@/components/app/issue-control";
+import { getTracker, issueLinksFor } from "@/server/services/trackers";
 
 export const metadata = { title: "Incident case" };
 
@@ -60,6 +62,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ org: 
   const submitted = new Set([...view.events.filter((e) => e.kind.startsWith("submitted_")).map((e) => e.kind.replace("submitted_", "")), ...view.submissions.map((s) => s.stage)]);
   const reportable = i.kind !== "vulnerability_case";
   const linkedIds = new Set(view.affected.map((a) => a.releaseId));
+  const { tracker, issueLink } = await withOrg(ctx.org.id, async (tx) => ({ tracker: await getTracker(tx), issueLink: (await issueLinksFor(tx, "incident", [i.id])).get(i.id) }));
 
   return (
     <div className="rs-stack">
@@ -78,6 +81,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ org: 
         </div>
         <div className="rs-stack" style={{ gap: 8, justifyItems: "end" }}>
           <a className="rs-btn sm" href={`/app/${slug}/incidents/${i.id}/export`}>Export package (JSON)</a>
+          <IssueControl slug={slug} entityType="incident" entityId={i.id} provider={tracker?.provider ?? null} link={issueLink} canCreate={manage} />
           <a className="rs-btn sm" href={SRP_PORTAL} target="_blank" rel="noreferrer noopener">Open ENISA SRP ↗</a>
           {i.srpNotificationId && <span className="rs-small rs-mono">SRP {i.srpNotificationId}</span>}
           {manage && (

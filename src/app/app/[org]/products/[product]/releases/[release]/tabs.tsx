@@ -8,6 +8,8 @@ import { auditPage, sbomComponentPage } from "@/server/services/queries";
 import { previousReleaseId, releaseDiff } from "@/server/services/exports";
 import { providerFor } from "@/server/services/source";
 import { SupplyChain } from "./supply-chain";
+import { IssueControl } from "@/components/app/issue-control";
+import { getTracker, issueLinksFor } from "@/server/services/trackers";
 import { Shares } from "./shares";
 import { DOCUMENT_KINDS } from "@/server/services/governance";
 import { STATUS_LABEL } from "@/server/domain/vex";
@@ -273,8 +275,9 @@ export async function ComponentsTab({ p, ctx, base, q, page }: P & { base: strin
   );
 }
 
-export function VulnerabilitiesTab({ p, ctx, members }: P & { members: Map<string, string> }) {
+export async function VulnerabilitiesTab({ p, ctx, members }: P & { members: Map<string, string> }) {
   const triage = can(ctx.role, "vuln.triage");
+  const { tracker, links } = await withOrg(ctx.org.id, async (tx) => ({ tracker: await getTracker(tx), links: await issueLinksFor(tx, "vulnerability_occurrence", p.findings.map((f) => f.id)) }));
   const decide = can(ctx.role, "vuln.decide");
   if (!p.latestScan)
     return <div className="rs-card rs-empty"><strong>No vulnerability snapshot yet</strong>Attach an SBOM; Relaseal queries OSV.dev for every versioned component.</div>;
@@ -305,7 +308,10 @@ export function VulnerabilitiesTab({ p, ctx, members }: P & { members: Map<strin
               <FindingStatus value={f.status} />
             </summary>
             <div className="rs-inner">
-              <p className="rs-small" style={{ margin: 0 }}>{f.summary ?? "No summary provided by the source."}</p>
+              <div className="rs-row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+                <p className="rs-small" style={{ margin: 0, flex: 1, minWidth: 0 }}>{f.summary ?? "No summary provided by the source."}</p>
+                <IssueControl slug={ctx.org.slug} entityType="vulnerability_occurrence" entityId={f.id} provider={tracker?.provider ?? null} link={links.get(f.id)} canCreate={triage} />
+              </div>
               <dl className="rs-kv">
                 <dt>Package URL</dt><dd className="rs-mono rs-break">{f.purl ?? f.componentIdentity}</dd>
                 <dt>Fixed in</dt><dd className="rs-mono">{f.fixedVersions.length ? f.fixedVersions.join(", ") : "No fixed version published"}</dd>

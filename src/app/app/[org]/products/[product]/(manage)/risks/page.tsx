@@ -3,6 +3,8 @@ import { requireOrg } from "@/server/auth/guard";
 import { withOrg } from "@/server/db/client";
 import { can } from "@/server/domain/roles";
 import { riskRegister, TREATMENTS, DEFAULT_METHOD, type RiskContent } from "@/server/services/risks";
+import { IssueControl } from "@/components/app/issue-control";
+import { getTracker, issueLinksFor } from "@/server/services/trackers";
 import { approvalsFor } from "@/server/services/approvals";
 import { listMembers } from "@/server/services/orgs";
 import { CRA_REQUIREMENTS } from "@/server/compliance/cra";
@@ -66,6 +68,7 @@ export default async function Risks({ params, searchParams }: { params: Promise<
   const ctx = await requireOrg(slug);
   const product = await productOr404(ctx, productSlug);
   const register = await withOrg(ctx.org.id, (tx) => riskRegister(tx, product.id));
+  const { tracker, links } = await withOrg(ctx.org.id, async (tx) => ({ tracker: await getTracker(tx), links: await issueLinksFor(tx, "risk", register.map((r) => r.id)) }));
   const selected = register.find((r) => r.id === riskId);
   const approvals = selected ? await withOrg(ctx.org.id, (tx) => approvalsFor(tx, "risk_revision", selected.current.id)) : [];
   const members = new Map((await listMembers(ctx.org.id)).map((m) => [m.userId, m.name]));
@@ -86,7 +89,7 @@ export default async function Risks({ params, searchParams }: { params: Promise<
             <tbody>
               {register.map((r) => (
                 <tr key={r.id} style={r.id === riskId ? { background: "#141a24" } : undefined}>
-                  <td data-label="Risk"><Link className="rs-link" href={`${base}?risk=${r.id}#detail`}>{r.key} {r.content.title}</Link><div className="rs-small rs-muted">{r.content.asset} · {r.content.threat}</div></td>
+                  <td data-label="Risk"><Link className="rs-link" href={`${base}?risk=${r.id}#detail`}>{r.key} {r.content.title}</Link><div className="rs-small rs-muted">{r.content.asset} · {r.content.threat}</div><IssueControl slug={slug} entityType="risk" entityId={r.id} provider={tracker?.provider ?? null} link={links.get(r.id)} canCreate={can(ctx.role, "vuln.triage")} /></td>
                   <td data-label="Inherent" className="num">{r.inherent}</td>
                   <td data-label="Treatment">{r.content.treatment}</td>
                   <td data-label="Residual" className="num">{r.residual}</td>

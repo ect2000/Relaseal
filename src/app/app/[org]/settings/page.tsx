@@ -9,6 +9,9 @@ import { ConnectProviderForm, RotateSecretForm, type ProviderOption } from "./co
 import { connectProviderAction, disconnectConnectionAction, discoverySettingsAction, rotateWebhookSecretAction, updateConnectionTokenAction } from "./integration-actions";
 import { oauthApps } from "@/server/oauth/apps";
 import { pendingCounts } from "@/server/services/discovery";
+import { getTracker } from "@/server/services/trackers";
+import { withOrg } from "@/server/db/client";
+import { removeTrackerAction, saveTrackerAction } from "../tracker-actions";
 import { When } from "@/components/app/bits";
 import { changeRoleAction, inviteMemberAction, requireMfaAction, revokeInvitationAction } from "../actions";
 
@@ -44,6 +47,7 @@ export default async function Settings({ params, searchParams }: { params: Promi
   const appReady = githubAppConfigured();
   const apps = oauthApps();
   const pending = await pendingCounts(ctx.org.id);
+  const tracker = await withOrg(ctx.org.id, (tx) => getTracker(tx));
   const providerOptions: ProviderOption[] = PROVIDERS.map(({ id, label, defaultBaseUrl, baseUrlEditable, baseUrlHint, tokenHelp, webhookHelp }) => ({ id, label, defaultBaseUrl, baseUrlEditable, baseUrlHint, tokenHelp, webhookHelp }));
   return (
     <div className="rs-stack">
@@ -230,6 +234,44 @@ export default async function Settings({ params, searchParams }: { params: Promi
             ) : (
               <p className="rs-small rs-muted" style={{ margin: 0 }}>Ask an admin to connect GitLab, Bitbucket, Azure DevOps or Gitea.</p>
             )}
+            <div className="rs-card pad rs-stack" style={{ background: "var(--panel2)", gap: 8 }}>
+              <strong className="rs-small" style={{ fontWeight: 600 }}>Issue tracker (Jira / Linear)</strong>
+              {tracker ? (
+                <p className="rs-small" style={{ margin: 0 }}>
+                  <span className="rs-chip ok">{tracker.provider === "jira" ? "Jira" : "Linear"}</span> {tracker.projectKey}
+                  {tracker.baseUrl ? ` · ${tracker.baseUrl}` : ""}
+                  {tracker.autoCreateSeverity ? ` · issues created automatically for new ${tracker.autoCreateSeverity === "HIGH" ? "critical and high" : "critical"} findings` : ""}
+                </p>
+              ) : (
+                <p className="rs-small rs-muted" style={{ margin: 0 }}>Create issues from findings, risks and incident cases; their status is shown in Relaseal.</p>
+              )}
+              {manage && (
+                <ActionForm action={saveTrackerAction.bind(null, slug)}>
+                  <div className="rs-grid cols-2">
+                    <label className="rs-field"><span>Tracker</span>
+                      <select className="rs-select" name="provider" defaultValue={tracker?.provider ?? "jira"}>
+                        <option value="jira">Jira (Cloud or Data Center)</option>
+                        <option value="linear">Linear</option>
+                      </select>
+                    </label>
+                    <label className="rs-field"><span>Jira URL (Jira only)</span><input className="rs-input rs-mono" name="baseUrl" defaultValue={tracker?.baseUrl ?? ""} placeholder="https://acme.atlassian.net" /></label>
+                    <label className="rs-field"><span>Project key (Jira: SEC or SEC/Bug) or team key (Linear)</span><input className="rs-input rs-mono" name="projectKey" required defaultValue={tracker?.projectKey ?? ""} /></label>
+                    <label className="rs-field"><span>Credential {tracker ? "(stored; leave empty to keep)" : ""}</span><input className="rs-input rs-mono" type="password" name="credential" autoComplete="new-password" placeholder="email:API token · PAT · Linear API key" /></label>
+                  </div>
+                  <label className="rs-field"><span>Create issues automatically</span>
+                    <select className="rs-select" name="autoCreate" defaultValue={tracker?.autoCreateSeverity ?? ""}>
+                      <option value="">No, only on request</option>
+                      <option value="CRITICAL">For new critical findings</option>
+                      <option value="HIGH">For new critical and high findings</option>
+                    </select>
+                  </label>
+                  <div className="rs-row"><SubmitButton className="rs-btn" pendingLabel="Verifying…">{tracker ? "Update" : "Connect"}</SubmitButton></div>
+                </ActionForm>
+              )}
+              {manage && tracker && (
+                <ActionForm action={removeTrackerAction.bind(null, slug)} className="rs-row"><SubmitButton className="rs-btn sm ghost danger" pendingLabel="…">Disconnect</SubmitButton></ActionForm>
+              )}
+            </div>
             <div className="rs-card pad" style={{ background: "var(--panel2)" }}>
               <strong className="rs-small" style={{ fontWeight: 600 }}>GitHub App (github.com)</strong>
               <p className="rs-small rs-muted" style={{ margin: "4px 0 10px" }}>
