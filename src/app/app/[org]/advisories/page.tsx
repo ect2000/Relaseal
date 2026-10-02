@@ -8,10 +8,12 @@ import { siteUrl } from "@/lib/site";
 import { ActionForm, SubmitButton } from "@/components/app/forms";
 import { When } from "@/components/app/bits";
 import { createAdvisoryAction } from "../cra-actions";
+import { getT } from "@/server/i18n";
 
 export const metadata = { title: "Security advisories" };
 
 export default async function Advisories({ params, searchParams }: { params: Promise<{ org: string }>; searchParams: Promise<{ vuln?: string }> }) {
+  const t = await getT();
   const { org: slug } = await params;
   const { vuln } = await searchParams;
   const ctx = await requireOrg(slug);
@@ -34,44 +36,44 @@ export default async function Advisories({ params, searchParams }: { params: Pro
     <div className="rs-stack">
       <div className="rs-head">
         <div>
-          <h1 className="rs-h1">Security advisories</h1>
+          <h1 className="rs-h1">{t("Security advisories")}</h1>
           <p className="rs-sub">
             CSAF 2.0 advisories generated from your vulnerability decisions. Published advisories (TLP:WHITE) appear on your public page and in a CSAF
             provider directory: <span className="rs-mono rs-break">{siteUrl()}/trust/{slug}/csaf/provider-metadata.json</span>
           </p>
         </div>
-        <Link className="rs-btn" href={`/app/${slug}/disclosure`}>Disclosure policy</Link>
+        <Link className="rs-btn" href={`/app/${slug}/disclosure`}>{t("Disclosure policy")}</Link>
       </div>
       <div className="rs-grid side">
         <section className="rs-card">
           <table className="rs-table stack">
-            <thead><tr><th>Advisory</th><th>Status</th><th>Version</th><th>Updated</th></tr></thead>
+            <thead><tr><th>{t("Advisory")}</th><th>{t("Status")}</th><th>{t("Version")}</th><th>{t("Updated")}</th></tr></thead>
             <tbody>
               {data.list.map((a) => (
                 <tr key={a.id}>
-                  <td data-label="Advisory"><Link className="rs-link" href={`/app/${slug}/advisories/${a.id}`}>{a.title}</Link><div className="rs-mono rs-small rs-muted">{a.trackingId} · {a.vulnerabilityIds.join(", ")}</div></td>
-                  <td data-label="Status"><span className={`rs-chip ${a.published ? "ok" : ""}`}>{a.published ? a.status : "draft"}</span> {a.tlp !== "WHITE" && <span className="rs-chip warn">TLP:{a.tlp}</span>}</td>
-                  <td data-label="Version">{a.version || "—"}</td>
-                  <td data-label="Updated"><When date={a.currentReleaseDate ?? a.createdAt} /></td>
+                  <td data-label={t("Advisory")}><Link className="rs-link" href={`/app/${slug}/advisories/${a.id}`}>{a.title}</Link><div className="rs-mono rs-small rs-muted">{a.trackingId} · {a.vulnerabilityIds.join(", ")}</div></td>
+                  <td data-label={t("Status")}><span className={`rs-chip ${a.published ? "ok" : ""}`}>{a.published ? a.status : "draft"}</span> {a.tlp !== "WHITE" && <span className="rs-chip warn">TLP:{a.tlp}</span>}</td>
+                  <td data-label={t("Version")}>{a.version || "—"}</td>
+                  <td data-label={t("Updated")}><When date={a.currentReleaseDate ?? a.createdAt} /></td>
                 </tr>
               ))}
-              {!data.list.length && <tr><td colSpan={4} className="rs-muted">No advisories yet.</td></tr>}
+              {!data.list.length && <tr><td colSpan={4} className="rs-muted">{t("No advisories yet.")}</td></tr>}
             </tbody>
           </table>
         </section>
         {manage && (
           <section className="rs-card">
-            <header><h2>New advisory</h2></header>
+            <header><h2>{t("New advisory")}</h2></header>
             <div className="rs-body">
               <ActionForm action={createAdvisoryAction.bind(null, slug)}>
-                <label className="rs-field"><span>Title</span><input className="rs-input" name="title" required minLength={3} maxLength={200} placeholder="Remote code execution in log handling" /></label>
+                <label className="rs-field"><span>{t("Title")}</span><input className="rs-input" name="title" required minLength={3} maxLength={200} placeholder="Remote code execution in log handling" /></label>
                 <label className="rs-field">
-                  <span>Vulnerabilities (CVE, GHSA or OSV ids, comma separated)</span>
+                  <span>{t("Vulnerabilities (CVE, GHSA or OSV ids, comma separated)")}</span>
                   <input className="rs-input rs-mono" name="vulnerabilities" required defaultValue={vuln ?? ""} placeholder="CVE-2021-44228" />
                   {data.recentVulns.length > 0 && <small>With decisions: {data.recentVulns.map((v) => v.id).slice(0, 12).join(", ")}</small>}
                 </label>
                 <fieldset className="rs-field" style={{ border: 0, padding: 0, margin: 0 }}>
-                  <legend className="rs-small" style={{ marginBottom: 6 }}>Releases covered (affected, fixed and unaffected ones)</legend>
+                  <legend className="rs-small" style={{ marginBottom: 6 }}>{t("Releases covered (affected, fixed and unaffected ones)")}</legend>
                   <div className="rs-stack" style={{ gap: 4, maxHeight: 220, overflowY: "auto" }}>
                     {data.rels.map((r) => (
                       <label key={r.id} className="rs-row rs-small" style={{ gap: 6 }}>
@@ -81,19 +83,19 @@ export default async function Advisories({ params, searchParams }: { params: Pro
                     ))}
                   </div>
                 </fieldset>
-                <label className="rs-field"><span>Summary (optional)</span><textarea className="rs-textarea" name="summary" maxLength={8000} /></label>
+                <label className="rs-field"><span>{t("Summary (optional)")}</span><textarea className="rs-textarea" name="summary" maxLength={8000} /></label>
                 <div className="rs-grid cols-2">
-                  <label className="rs-field"><span>Tracking ID (optional)</span><input className="rs-input rs-mono" name="trackingId" placeholder="auto" /></label>
-                  <label className="rs-field"><span>Distribution</span>
+                  <label className="rs-field"><span>{t("Tracking ID (optional)")}</span><input className="rs-input rs-mono" name="trackingId" placeholder="auto" /></label>
+                  <label className="rs-field"><span>{t("Distribution")}</span>
                     <select className="rs-select" name="tlp" defaultValue="WHITE">
-                      <option value="WHITE">TLP:WHITE — public</option>
-                      <option value="GREEN">TLP:GREEN — community</option>
-                      <option value="AMBER">TLP:AMBER — limited</option>
-                      <option value="RED">TLP:RED — named recipients</option>
+                      <option value="WHITE">{t("TLP:WHITE — public")}</option>
+                      <option value="GREEN">{t("TLP:GREEN — community")}</option>
+                      <option value="AMBER">{t("TLP:AMBER — limited")}</option>
+                      <option value="RED">{t("TLP:RED — named recipients")}</option>
                     </select>
                   </label>
                 </div>
-                <div className="rs-row"><SubmitButton className="rs-btn primary" pendingLabel="Creating…">Create draft</SubmitButton></div>
+                <div className="rs-row"><SubmitButton className="rs-btn primary" pendingLabel={t("Creating…")}>{t("Create draft")}</SubmitButton></div>
               </ActionForm>
             </div>
           </section>

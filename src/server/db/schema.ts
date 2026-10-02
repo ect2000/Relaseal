@@ -40,6 +40,7 @@ export const users = rs.table("users", {
   totpLastStep: bigint("totp_last_step", { mode: "number" }),
   recoveryCodeHashes: text("recovery_code_hashes").array().notNull().default([]),
   authSource: text("auth_source").$type<"password" | "sso">().notNull().default("password"),
+  locale: text("locale").$type<"es" | "en">(),
 });
 
 export const sessions = rs.table("sessions", {

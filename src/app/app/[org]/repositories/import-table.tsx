@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 import type { ActionState } from "@/components/app/forms";
+import { useT } from "@/components/i18n";
 
 export interface Row {
   id: string;
@@ -50,6 +51,7 @@ export function ImportTable({
   connectionId: string;
   q: string;
 }) {
+  const t = useT();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [state, submit] = useActionState(async (prev: ActionState, data: FormData) => {
     const r = await action(prev, data);
@@ -79,7 +81,7 @@ export function ImportTable({
                 type="checkbox"
                 checked={allSelected}
                 onChange={() => setSelected(allSelected ? new Set() : new Set(selectable.map((r) => r.id)))}
-                aria-label="Select all repositories"
+                aria-label={t("Select all repositories")}
               />
               {selected.size ? `${selected.size} selected` : "Select all"}
             </label>
@@ -91,17 +93,17 @@ export function ImportTable({
           </div>
           <div className="rs-row" style={{ flexWrap: "wrap" }}>
             <label className="rs-row rs-small" style={{ gap: 6, flex: "1 1 260px", minWidth: 0 }}>
-              <span style={{ whiteSpace: "nowrap" }}>Import as</span>
+              <span style={{ whiteSpace: "nowrap" }}>{t("Import as")}</span>
               <select className="rs-select" name="productId" defaultValue="" style={{ minWidth: 0 }}>
                 <option value="">a new product per repository</option>
                 {products.map((p) => <option key={p.id} value={p.id}>part of {p.name}</option>)}
               </select>
             </label>
-            <Btn name="intent" value="import" disabled={!selected.size}>Import selected</Btn>
+            <Btn name="intent" value="import" disabled={!selected.size}>{t("Import selected")}</Btn>
             {status === "ignored" ? (
-              <Btn className="rs-btn sm ghost" name="intent" value="restore" disabled={!selected.size}>Restore</Btn>
+              <Btn className="rs-btn sm ghost" name="intent" value="restore" disabled={!selected.size}>{t("Restore")}</Btn>
             ) : (
-              <Btn className="rs-btn sm ghost" name="intent" value="ignore" disabled={!selected.size}>Ignore</Btn>
+              <Btn className="rs-btn sm ghost" name="intent" value="ignore" disabled={!selected.size}>{t("Ignore")}</Btn>
             )}
           </div>
         </div>
@@ -111,9 +113,9 @@ export function ImportTable({
         <table className="rs-table stack">
           <thead>
             <tr>
-              {canManage && <th style={{ width: 28 }}><span className="sr-only">Select</span></th>}
-              <th>Repository</th>
-              <th>Status</th>
+              {canManage && <th style={{ width: 28 }}><span className="sr-only">{t("Select")}</span></th>}
+              <th>{t("Repository")}</th>
+              <th>{t("Status")}</th>
               {canManage && <th />}
             </tr>
           </thead>
@@ -129,14 +131,14 @@ export function ImportTable({
                       )}
                     </td>
                   )}
-                  <td data-label="Repository" style={{ minWidth: 0, width: "100%" }}>
+                  <td data-label={t("Repository")} style={{ minWidth: 0, width: "100%" }}>
                     <span className="rs-mono rs-break">{r.htmlUrl ? <a className="rs-link" href={r.htmlUrl} target="_blank" rel="noreferrer noopener">{r.fullName}</a> : r.fullName}</span>
                     <div className="rs-small rs-muted">
                       {r.isPrivate ? "private · " : ""}
                       {r.connection} · found {r.firstSeen}
                     </div>
                   </td>
-                  <td data-label="Status">
+                  <td data-label={t("Status")}>
                     {r.status === "imported" && r.productHref ? (
                       <Link className="rs-link rs-small" href={r.productHref}>{r.productName}</Link>
                     ) : (
@@ -146,7 +148,7 @@ export function ImportTable({
                   {canManage && (
                     <td data-label="">
                       {(r.status === "pending" || r.status === "gone") && (
-                        <Btn name="only" value={r.id}>Import</Btn>
+                        <Btn name="only" value={r.id}>{t("Import")}</Btn>
                       )}
                     </td>
                   )}

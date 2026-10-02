@@ -7,12 +7,14 @@ import { Pager, pageOf } from "@/components/app/pager";
 import { can } from "@/server/domain/roles";
 import { When } from "@/components/app/bits";
 import { TYPE_LABEL } from "@/components/app/labels";
+import { getT } from "@/server/i18n";
 
 export const metadata = { title: "Products" };
 
 
 
 export default async function Products({ params, searchParams }: { params: Promise<{ org: string }>; searchParams: Promise<{ q?: string; page?: string }> }) {
+  const t = await getT();
   const { org: slug } = await params;
   const sp = await searchParams;
   const q = sp.q?.trim().slice(0, 100) || undefined;
@@ -23,32 +25,32 @@ export default async function Products({ params, searchParams }: { params: Promi
     <div className="rs-stack">
       <div className="rs-head">
         <div>
-          <h1 className="rs-h1">Products</h1>
-          <p className="rs-sub">Products with digital elements you ship, and their release history.</p>
+          <h1 className="rs-h1">{t("Products")}</h1>
+          <p className="rs-sub">{t("Products with digital elements you ship, and their release history.")}</p>
         </div>
         {can(ctx.role, "product.write") && (
-          <Link className="rs-btn primary" href={`/app/${slug}/products/new`}><Plus size={14} /> Add product</Link>
+          <Link className="rs-btn primary" href={`/app/${slug}/products/new`}><Plus size={14} /> {t("Add product")}</Link>
         )}
       </div>
       {(total > 50 || q) && (
         <form className="rs-row" method="get">
-          <input className="rs-input" name="q" defaultValue={q ?? ""} placeholder="Filter products" aria-label="Filter products" style={{ maxWidth: 260 }} />
-          <button className="rs-btn sm" type="submit">Filter</button>
+          <input className="rs-input" name="q" defaultValue={q ?? ""} placeholder={t("Filter products")} aria-label={t("Filter products")} style={{ maxWidth: 260 }} />
+          <button className="rs-btn sm" type="submit">{t("Filter")}</button>
         </form>
       )}
       <section className="rs-card">
         {rows.length === 0 ? (
-          <div className="rs-empty"><strong>No products yet</strong>Add the first product to start collecting release evidence.</div>
+          <div className="rs-empty"><strong>{t("No products yet")}</strong>{t("Add the first product to start collecting release evidence.")}</div>
         ) : (
           <table className="rs-table stack">
-            <thead><tr><th>Product</th><th>Type</th><th className="num">Releases</th><th>Created</th></tr></thead>
+            <thead><tr><th>{t("Product")}</th><th>{t("Type")}</th><th className="num">{t("Releases")}</th><th>{t("Created")}</th></tr></thead>
             <tbody>
               {rows.map((p) => (
                 <tr key={p.id}>
-                  <td data-label="Product"><Link className="rs-link" href={`/app/${slug}/products/${p.slug}`}>{p.name}</Link>{p.description && <div className="rs-small rs-muted">{p.description}</div>}</td>
-                  <td data-label="Type">{TYPE_LABEL[p.productType] ?? p.productType}</td>
-                  <td data-label="Releases" className="num">{p.releaseCount}</td>
-                  <td data-label="Created"><When date={p.createdAt} /></td>
+                  <td data-label={t("Product")}><Link className="rs-link" href={`/app/${slug}/products/${p.slug}`}>{p.name}</Link>{p.description && <div className="rs-small rs-muted">{p.description}</div>}</td>
+                  <td data-label={t("Type")}>{TYPE_LABEL[p.productType] ?? p.productType}</td>
+                  <td data-label={t("Releases")} className="num">{p.releaseCount}</td>
+                  <td data-label={t("Created")}><When date={p.createdAt} /></td>
                 </tr>
               ))}
             </tbody>

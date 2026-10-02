@@ -19,6 +19,7 @@ import { looksNonEnglish, missingRequired, srpSheet } from "@/server/compliance/
 import { SrpPanel } from "./srp-panel";
 import { IssueControl } from "@/components/app/issue-control";
 import { getTracker, issueLinksFor } from "@/server/services/trackers";
+import { getT } from "@/server/i18n";
 
 export const metadata = { title: "Incident case" };
 
@@ -36,6 +37,7 @@ const EVENT_KINDS: Record<string, string> = {
 };
 
 export default async function IncidentPage({ params }: { params: Promise<{ org: string; incident: string }> }) {
+  const t = await getT();
   const { org: slug, incident: id } = await params;
   const ctx = await requireOrg(slug);
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
@@ -66,7 +68,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ org: 
 
   return (
     <div className="rs-stack">
-      <nav className="rs-crumbs" aria-label="Breadcrumb"><Link href={`/app/${slug}/incidents`}>Incidents</Link><span aria-hidden>/</span><span aria-current="page">{i.reference}</span></nav>
+      <nav className="rs-crumbs" aria-label="Breadcrumb"><Link href={`/app/${slug}/incidents`}>{t("Incidents")}</Link><span aria-hidden>/</span><span aria-current="page">{i.reference}</span></nav>
       <section className="rs-passport-head">
         <div>
           <span className="rs-eyebrow">{i.reference} · {i.kind.replace(/_/g, " ")}</span>
@@ -80,13 +82,13 @@ export default async function IncidentPage({ params }: { params: Promise<{ org: 
           {i.summary && <p className="rs-small" style={{ marginTop: 10, color: "inherit" }}>{i.summary}</p>}
         </div>
         <div className="rs-stack" style={{ gap: 8, justifyItems: "end" }}>
-          <a className="rs-btn sm" href={`/app/${slug}/incidents/${i.id}/export`}>Export package (JSON)</a>
+          <a className="rs-btn sm" href={`/app/${slug}/incidents/${i.id}/export`}>{t("Export package (JSON)")}</a>
           <IssueControl slug={slug} entityType="incident" entityId={i.id} provider={tracker?.provider ?? null} link={issueLink} canCreate={manage} />
-          <a className="rs-btn sm" href={SRP_PORTAL} target="_blank" rel="noreferrer noopener">Open ENISA SRP ↗</a>
+          <a className="rs-btn sm" href={SRP_PORTAL} target="_blank" rel="noreferrer noopener">{t("Open ENISA SRP ↗")}</a>
           {i.srpNotificationId && <span className="rs-small rs-mono">SRP {i.srpNotificationId}</span>}
           {manage && (
             <ActionForm action={incidentStatusAction.bind(null, slug, i.id)} className="rs-row">
-              <select className="rs-select" name="status" defaultValue={i.status} aria-label="Case status" style={{ width: 140, height: 28, padding: "0 8px" }}>
+              <select className="rs-select" name="status" defaultValue={i.status} aria-label={t("Case status")} style={{ width: 140, height: 28, padding: "0 8px" }}>
                 {["open", "reporting", "monitoring", "closed"].map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
               <SubmitButton className="rs-btn sm" pendingLabel="…">Set</SubmitButton>
@@ -97,7 +99,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ org: 
 
       {view.deadlines.length > 0 && (
         <section className="rs-card" aria-labelledby="dl">
-          <header><h2 id="dl">Article 14 deadlines</h2><span className="rs-small rs-muted">Computed from awareness and recorded events</span></header>
+          <header><h2 id="dl">{t("Article 14 deadlines")}</h2><span className="rs-small rs-muted">{t("Computed from awareness and recorded events")}</span></header>
           <div className="rs-body rs-grid cols-3">
             {view.deadlines.map((d) => (
               <div key={d.stage} className="rs-stack" style={{ gap: 4 }}>
@@ -122,13 +124,13 @@ export default async function IncidentPage({ params }: { params: Promise<{ org: 
               {view.affected.map((a) => (
                 <tr key={a.releaseId}><td>{a.productName}</td><td><Link className="rs-link rs-mono" href={`/app/${slug}/products/${a.productSlug}/releases/${a.releaseId}?tab=vulnerabilities`}>{a.version}</Link></td></tr>
               ))}
-              {view.affected.length === 0 && <tr><td className="rs-muted">None linked.</td></tr>}
+              {view.affected.length === 0 && <tr><td className="rs-muted">{t("None linked.")}</td></tr>}
             </tbody>
           </table>
           {manage && rels.some((r) => !linkedIds.has(r.id)) && (
             <div className="rs-body" style={{ borderTop: "1px solid var(--line)" }}>
               <ActionForm action={incidentReleaseAction.bind(null, slug, i.id)} className="rs-row">
-                <select className="rs-select" name="releaseId" aria-label="Release to link" style={{ flex: 1, minWidth: 0 }}>
+                <select className="rs-select" name="releaseId" aria-label={t("Release to link")} style={{ flex: 1, minWidth: 0 }}>
                   {rels.filter((r) => !linkedIds.has(r.id)).map((r) => <option key={r.id} value={r.id}>{r.product} {r.version}</option>)}
                 </select>
                 <SubmitButton className="rs-btn sm" pendingLabel="…">Link</SubmitButton>
@@ -137,9 +139,9 @@ export default async function IncidentPage({ params }: { params: Promise<{ org: 
           )}
         </section>
         <section className="rs-card" aria-labelledby="ctx">
-          <header><h2 id="ctx">Technical context from the evidence graph</h2></header>
+          <header><h2 id="ctx">{t("Technical context from the evidence graph")}</h2></header>
           {view.findings.length === 0 ? (
-            <div className="rs-empty">No matching findings in affected releases.</div>
+            <div className="rs-empty">{t("No matching findings in affected releases.")}</div>
           ) : (
             <table className="rs-table">
               <tbody>
@@ -174,12 +176,12 @@ export default async function IncidentPage({ params }: { params: Promise<{ org: 
                     <textarea className="rs-textarea" name={`f_${f.key}`} defaultValue={values[f.key] ?? ""} disabled={!manage} style={{ minHeight: 64 }} />
                   </label>
                 ))}
-                {manage && <div className="rs-row"><SubmitButton className="rs-btn" pendingLabel="Saving…">Save draft revision</SubmitButton></div>}
+                {manage && <div className="rs-row"><SubmitButton className="rs-btn" pendingLabel={t("Saving…")}>{t("Save draft revision")}</SubmitButton></div>}
               </ActionForm>
               <div>
                 {saved ? (
                   <ApprovalPanel
-                    title="Draft approval"
+                    title={t("Draft approval")}
                     digest={saved.digest}
                     approvals={view.approvals.get(saved.id) ?? []}
                     members={members}
@@ -187,7 +189,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ org: 
                     action={decideAction.bind(null, slug, "incident_report", saved.id)}
                   />
                 ) : (
-                  <p className="rs-small rs-muted">Save a draft to request approval. Drafts are prefilled from the case and the evidence graph and must be reviewed by a person.</p>
+                  <p className="rs-small rs-muted">{t("Save a draft to request approval. Drafts are prefilled from the case and the evidence graph and must be reviewed by a person.")}</p>
                 )}
               </div>
             </div>
@@ -226,7 +228,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ org: 
       })}
 
       <section className="rs-card" aria-labelledby="tl">
-        <header><h2 id="tl">Timeline</h2></header>
+        <header><h2 id="tl">{t("Timeline")}</h2></header>
         <div className="rs-body rs-grid side">
           <ol className="rs-timeline">
             {view.events.map((e) => (
@@ -239,12 +241,12 @@ export default async function IncidentPage({ params }: { params: Promise<{ org: 
           </ol>
           {manage && (
             <ActionForm action={incidentEventAction.bind(null, slug, i.id)} resetOnSuccess>
-              <label className="rs-field"><span>Event</span>
+              <label className="rs-field"><span>{t("Event")}</span>
                 <select className="rs-select" name="kind" defaultValue="note">{Object.entries(EVENT_KINDS).filter(([k]) => !k.startsWith("submitted_") && k !== "users_informed").map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
               </label>
-              <label className="rs-field"><span>When (local time, optional)</span><input className="rs-input" type="datetime-local" name="occurredAt" /></label>
-              <label className="rs-field"><span>Details</span><textarea className="rs-textarea" name="body" placeholder="E.g. SRP reference number, what was communicated…" /></label>
-              <div className="rs-row"><SubmitButton className="rs-btn" pendingLabel="Adding…">Add to timeline</SubmitButton></div>
+              <label className="rs-field"><span>{t("When (local time, optional)")}</span><input className="rs-input" type="datetime-local" name="occurredAt" /></label>
+              <label className="rs-field"><span>{t("Details")}</span><textarea className="rs-textarea" name="body" placeholder={t("E.g. SRP reference number, what was communicated…")} /></label>
+              <div className="rs-row"><SubmitButton className="rs-btn" pendingLabel={t("Adding…")}>{t("Add to timeline")}</SubmitButton></div>
             </ActionForm>
           )}
         </div>

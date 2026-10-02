@@ -10,6 +10,8 @@ import { destroyOtherSessions, withinRateLimit } from "@/server/auth/session";
 import { confirmMfaEnrollment, disableMfa, startMfaEnrollment } from "@/server/auth/mfa";
 import { ServiceError } from "@/server/services/core";
 import { log } from "@/server/log";
+import { cookies } from "next/headers";
+import { LOCALE_COOKIE } from "@/server/i18n";
 
 export type AccountState = { ok: boolean; message?: string; secret?: string; uri?: string; codes?: string[] } | null;
 
@@ -82,5 +84,16 @@ export async function notifyPreferenceAction(orgSlug: string, value: boolean, _:
       .where(and(eq(memberships.organizationId, org.id), eq(memberships.userId, user.id)));
     revalidatePath("/app/account");
     return { ok: true, message: value ? "Email notifications on." : "Email notifications off." };
+  });
+}
+
+/** Interface language: stored on the user and mirrored in a cookie. */
+export async function languageAction(locale: "es" | "en", _: AccountState, _d: FormData): Promise<AccountState> {
+  return guarded(async () => {
+    const user = await requireUser();
+    await systemDb().update(users).set({ locale }).where(eq(users.id, user.id));
+    (await cookies()).set(LOCALE_COOKIE, locale, { path: "/", maxAge: 365 * 86_400, sameSite: "lax", secure: process.env.NODE_ENV === "production" });
+    revalidatePath("/app", "layout");
+    return { ok: true, message: locale === "es" ? "Idioma: español." : "Language: English." };
   });
 }

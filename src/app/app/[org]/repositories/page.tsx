@@ -11,6 +11,7 @@ import { ActionForm, SubmitButton } from "@/components/app/forms";
 import { When } from "@/components/app/bits";
 import { ImportTable, type Row } from "./import-table";
 import { bulkRepositoriesAction, discoverNowAction } from "./actions";
+import { getT } from "@/server/i18n";
 
 export const metadata = { title: "Repositories" };
 
@@ -28,6 +29,7 @@ export default async function Repositories({
   params: Promise<{ org: string }>;
   searchParams: Promise<{ connection?: string; status?: string; q?: string; connected?: string; discovering?: string }>;
 }) {
+  const t = await getT();
   const { org: slug } = await params;
   const sp = await searchParams;
   const ctx = await requireOrg(slug);
@@ -81,10 +83,10 @@ export default async function Repositories({
     <div className="rs-stack">
       <div className="rs-head">
         <div>
-          <h1 className="rs-h1">Repositories</h1>
-          <p className="rs-sub">Everything your integrations can see. Import with one click — each repository becomes a product, or join several into one.</p>
+          <h1 className="rs-h1">{t("Repositories")}</h1>
+          <p className="rs-sub">{t("Everything your integrations can see. Import with one click — each repository becomes a product, or join several into one.")}</p>
         </div>
-        {manage && <Link className="rs-btn" href={`${base}/settings#integrations`}>Connect a code host</Link>}
+        {manage && <Link className="rs-btn" href={`${base}/settings#integrations`}>{t("Connect a code host")}</Link>}
       </div>
 
       {sp.connected === "1" && connected && (
@@ -96,15 +98,15 @@ export default async function Repositories({
 
       {connections.length === 0 ? (
         <section className="rs-card pad rs-stack" style={{ maxWidth: 720 }}>
-          <h2 className="rs-h2" style={{ margin: 0 }}>No integrations yet</h2>
+          <h2 className="rs-h2" style={{ margin: 0 }}>{t("No integrations yet")}</h2>
           <p className="rs-small rs-muted" style={{ margin: 0 }}>
             Connect GitLab, Bitbucket, Azure DevOps, Gitea/Forgejo or GitHub once. Relaseal lists every repository the connection can see, keeps
             looking for new ones, and lets you import them here in one click.
           </p>
           {manage ? (
-            <p style={{ margin: 0 }}><Link className="rs-btn primary" href={`${base}/settings#integrations`}>Connect a code host</Link></p>
+            <p style={{ margin: 0 }}><Link className="rs-btn primary" href={`${base}/settings#integrations`}>{t("Connect a code host")}</Link></p>
           ) : (
-            <p className="rs-small rs-muted" style={{ margin: 0 }}>Ask an admin to connect your code host.</p>
+            <p className="rs-small rs-muted" style={{ margin: 0 }}>{t("Ask an admin to connect your code host.")}</p>
           )}
         </section>
       ) : (
@@ -119,11 +121,11 @@ export default async function Repositories({
                 <span className="rs-small rs-muted">
                   {c.mode === "github_app" ? "GitHub App" : (providerMeta(c.provider)?.label ?? c.provider)} · {c.autoDiscover ? (c.autoImport ? "imports new repositories automatically" : "checks for new repositories every 6 h") : "discovery paused"}
                 </span>
-                <span className="rs-small rs-muted">Last checked <When date={c.lastDiscoveredAt} time /></span>
+                <span className="rs-small rs-muted">{t("Last checked")} <When date={c.lastDiscoveredAt} time /></span>
                 {c.discoverError && <p className="rs-alert error" style={{ margin: 0 }}>{c.discoverError}</p>}
                 {manage && (
                   <ActionForm action={discoverNowAction.bind(null, slug, c.id)} className="rs-row">
-                    <SubmitButton className="rs-btn sm ghost" pendingLabel="Checking…"><RefreshCw size={12} /> Check now</SubmitButton>
+                    <SubmitButton className="rs-btn sm ghost" pendingLabel={t("Checking…")}><RefreshCw size={12} /> {t("Check now")}</SubmitButton>
                   </ActionForm>
                 )}
               </div>
@@ -131,7 +133,7 @@ export default async function Repositories({
           </div>
 
           <div className="rs-row" style={{ justifyContent: "space-between" }}>
-            <nav className="rs-tabs" aria-label="Status">
+            <nav className="rs-tabs" aria-label={t("Status")}>
               {TABS.map(([k, label]) => (
                 <Link key={k} href={qs({ status: k })} aria-current={status === k ? "page" : undefined} className={status === k ? "active" : undefined}>
                   {label}
@@ -140,12 +142,12 @@ export default async function Repositories({
             </nav>
             <form method="get" className="rs-row" style={{ flexWrap: "nowrap" }}>
               <input type="hidden" name="status" value={status} />
-              <select className="rs-select" name="connection" defaultValue={connectionId} aria-label="Integration" style={{ maxWidth: 220 }}>
-                <option value="">All integrations</option>
+              <select className="rs-select" name="connection" defaultValue={connectionId} aria-label={t("Integration")} style={{ maxWidth: 220 }}>
+                <option value="">{t("All integrations")}</option>
                 {connections.map((c) => <option key={c.id} value={c.id}>{c.displayName}</option>)}
               </select>
-              <input className="rs-input" name="q" defaultValue={q} placeholder="Filter by name" aria-label="Filter by name" style={{ width: 160 }} />
-              <button className="rs-btn sm" type="submit">Filter</button>
+              <input className="rs-input" name="q" defaultValue={q} placeholder={t("Filter by name")} aria-label={t("Filter by name")} style={{ width: 160 }} />
+              <button className="rs-btn sm" type="submit">{t("Filter")}</button>
             </form>
           </div>
 
@@ -159,7 +161,7 @@ export default async function Repositories({
             connectionId={connectionId}
             q={q}
           />
-          {!manage && <p className="rs-small rs-muted">Only admins import repositories, because integrations can reach private code.</p>}
+          {!manage && <p className="rs-small rs-muted">{t("Only admins import repositories, because integrations can reach private code.")}</p>}
         </>
       )}
     </div>

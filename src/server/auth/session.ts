@@ -27,6 +27,8 @@ export async function createSession(userId: string, via: { method: "password" | 
   const ua = (await headers()).get("user-agent")?.slice(0, 256) ?? null;
   const expiresAt = new Date(Date.now() + TTL_MS);
   await systemDb().insert(sessions).values({ userId, tokenHash: hashToken(token), expiresAt, userAgent: ua, authMethod: via.method, ssoOrganizationId: via.ssoOrganizationId ?? null });
+  const [u] = await systemDb().select({ locale: users.locale }).from(users).where(eq(users.id, userId)).limit(1);
+  if (u?.locale) (await cookies()).set("rs_lang", u.locale, { path: "/", maxAge: 365 * 86_400, sameSite: "lax", secure: SECURE });
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     secure: SECURE,

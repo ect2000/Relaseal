@@ -4,6 +4,7 @@ import { withOrg } from "@/server/db/client";
 import { orgVulnerabilities } from "@/server/services/queries";
 import { FindingStatus, Severity } from "@/components/app/bits";
 import { Pager, pageOf } from "@/components/app/pager";
+import { getT } from "@/server/i18n";
 
 export const metadata = { title: "Vulnerabilities" };
 
@@ -14,6 +15,7 @@ export default async function Vulns({
   params: Promise<{ org: string }>;
   searchParams: Promise<{ status?: string; q?: string; page?: string }>;
 }) {
+  const t = await getT();
   const { org: slug } = await params;
   const { status, q, page } = await searchParams;
   const ctx = await requireOrg(slug);
@@ -23,21 +25,21 @@ export default async function Vulns({
     <div className="rs-stack">
       <div className="rs-head">
         <div>
-          <h1 className="rs-h1">Vulnerabilities</h1>
-          <p className="rs-sub">Every known vulnerability, the components it affects and every release that shipped them.</p>
+          <h1 className="rs-h1">{t("Vulnerabilities")}</h1>
+          <p className="rs-sub">{t("Every known vulnerability, the components it affects and every release that shipped them.")}</p>
         </div>
         <form className="rs-row" action="">
-          <label className="sr-only" htmlFor="vq">Search</label>
-          <input id="vq" className="rs-input" name="q" defaultValue={q} placeholder="CVE, GHSA or package" style={{ width: 220 }} />
-          <select className="rs-select" name="status" defaultValue={status ?? ""} aria-label="Status filter" style={{ width: 170 }}>
-            <option value="">All statuses</option>
-            <option value="pending">Awaiting decision</option>
+          <label className="sr-only" htmlFor="vq">{t("Search")}</label>
+          <input id="vq" className="rs-input" name="q" defaultValue={q} placeholder={t("CVE, GHSA or package")} style={{ width: 220 }} />
+          <select className="rs-select" name="status" defaultValue={status ?? ""} aria-label={t("Status filter")} style={{ width: 170 }}>
+            <option value="">{t("All statuses")}</option>
+            <option value="pending">{t("Awaiting decision")}</option>
           </select>
-          <button className="rs-btn" type="submit">Filter</button>
+          <button className="rs-btn" type="submit">{t("Filter")}</button>
         </form>
       </div>
       {groups.length === 0 ? (
-        <div className="rs-card rs-empty"><strong>No matching vulnerabilities</strong>Findings appear after an SBOM is imported and scanned.</div>
+        <div className="rs-card rs-empty"><strong>{t("No matching vulnerabilities")}</strong>{t("Findings appear after an SBOM is imported and scanned.")}</div>
       ) : (
         groups.map((g) => (
           <section key={g.id} className="rs-card">
@@ -53,16 +55,16 @@ export default async function Vulns({
             </header>
             {g.summary && <p className="rs-small" style={{ padding: "10px 16px 0", margin: 0 }}>{g.summary}</p>}
             <table className="rs-table stack">
-              <thead><tr><th>Product</th><th>Release</th><th>Component</th><th>Status</th></tr></thead>
+              <thead><tr><th>{t("Product")}</th><th>{t("Release")}</th><th>{t("Component")}</th><th>{t("Status")}</th></tr></thead>
               <tbody>
                 {g.occurrences.map((o) => (
                   <tr key={o.occurrenceId}>
-                    <td data-label="Product">{o.productName}</td>
-                    <td data-label="Release">
+                    <td data-label={t("Product")}>{o.productName}</td>
+                    <td data-label={t("Release")}>
                       <Link className="rs-link rs-mono" href={`/app/${slug}/products/${o.productSlug}/releases/${o.releaseId}?tab=vulnerabilities`}>{o.releaseVersion}</Link>
                     </td>
-                    <td data-label="Component" className="rs-mono">{o.component}@{o.version}</td>
-                    <td data-label="Status"><FindingStatus value={o.status} /></td>
+                    <td data-label={t("Component")} className="rs-mono">{o.component}@{o.version}</td>
+                    <td data-label={t("Status")}><FindingStatus value={o.status} /></td>
                   </tr>
                 ))}
               </tbody>

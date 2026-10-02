@@ -10,6 +10,7 @@ import { ApprovalPanel } from "@/components/app/approval-panel";
 import { productOr404 } from "../../../../../_lib/product";
 import { decideAction } from "../../../../compliance-actions";
 import { declarationAction } from "../../../../cra-actions";
+import { getT } from "@/server/i18n";
 
 export const metadata = { title: "EU declaration of conformity" };
 
@@ -21,6 +22,7 @@ const CLASS_LABEL: Record<string, string> = {
 };
 
 export default async function Declaration({ params }: { params: Promise<{ org: string; product: string }> }) {
+  const t = await getT();
   const { org: slug, product: productSlug } = await params;
   const ctx = await requireOrg(slug);
   const product = await productOr404(ctx, productSlug);
@@ -43,7 +45,7 @@ export default async function Declaration({ params }: { params: Promise<{ org: s
         </p>
         <ActionForm action={declarationAction.bind(null, slug, product.id)}>
           <section className="rs-card">
-            <header><h2>Declaration content</h2><span className="rs-small rs-muted">{v.current ? `revision ${v.current.revision}` : "prefilled from the product"}</span></header>
+            <header><h2>{t("Declaration content")}</h2><span className="rs-small rs-muted">{v.current ? `revision ${v.current.revision}` : "prefilled from the product"}</span></header>
             <div className="rs-body rs-stack" style={{ gap: 10 }}>
               {DECLARATION_FIELDS.map((f) =>
                 f.key === "procedure" ? (
@@ -64,14 +66,14 @@ export default async function Declaration({ params }: { params: Promise<{ org: s
                   </label>
                 ),
               )}
-              {manage && <div className="rs-row"><SubmitButton className="rs-btn" pendingLabel="Saving…">Save revision</SubmitButton></div>}
+              {manage && <div className="rs-row"><SubmitButton className="rs-btn" pendingLabel={t("Saving…")}>{t("Save revision")}</SubmitButton></div>}
             </div>
           </section>
         </ActionForm>
       </div>
       <div className="rs-stack">
         <section className="rs-card pad rs-stack" style={{ gap: 8 }}>
-          <h2 className="rs-h2" style={{ margin: 0 }}>Documents</h2>
+          <h2 className="rs-h2" style={{ margin: 0 }}>{t("Documents")}</h2>
           {missing.length > 0 && <p className="rs-alert warn" style={{ margin: 0 }}>Still missing: {missing.join(", ")}.</p>}
           {v.current ? (
             <div className="rs-row">
@@ -79,13 +81,13 @@ export default async function Declaration({ params }: { params: Promise<{ org: s
               <a className="rs-btn" href={`${base}/print?lang=en`}>Declaration (EN)</a>
             </div>
           ) : (
-            <p className="rs-small rs-muted" style={{ margin: 0 }}>Save a revision to produce the printable declaration.</p>
+            <p className="rs-small rs-muted" style={{ margin: 0 }}>{t("Save a revision to produce the printable declaration.")}</p>
           )}
-          <p className="rs-small rs-muted" style={{ margin: 0 }}>Print to PDF and sign. The simplified declaration (Annex VI) is included for the product documentation.</p>
+          <p className="rs-small rs-muted" style={{ margin: 0 }}>{t("Print to PDF and sign. The simplified declaration (Annex VI) is included for the product documentation.")}</p>
         </section>
         {v.current && (
           <ApprovalPanel
-            title="Approval before signing"
+            title={t("Approval before signing")}
             digest={v.current.digest}
             approvals={v.approvals}
             members={members}
@@ -95,7 +97,7 @@ export default async function Declaration({ params }: { params: Promise<{ org: s
         )}
         {v.revisions.length > 1 && (
           <section className="rs-card pad">
-            <h2 className="rs-h2">History</h2>
+            <h2 className="rs-h2">{t("History")}</h2>
             <ul className="rs-small" style={{ margin: 0, paddingLeft: 18 }}>
               {v.revisions.map((r) => (
                 <li key={r.id}>Revision {r.revision} · <When date={r.createdAt} /> · {members.get(r.actorUserId) ?? "former member"}</li>
