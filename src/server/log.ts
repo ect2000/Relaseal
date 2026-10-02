@@ -1,4 +1,6 @@
-// Structured JSON logging. Values under sensitive keys are redacted recursively.
+// Structured JSON logging. Values under sensitive keys are redacted recursively. Errors are
+// also reported to Sentry when SENTRY_DSN is set.
+import { reportError } from "./monitoring";
 const SENSITIVE = /token|secret|password|authorization|cookie|private|api[-_]?key/i;
 
 function redact(value: unknown, depth = 0): unknown {
@@ -22,7 +24,11 @@ export const log = {
   debug: (e: string, f?: Record<string, unknown>) => emit("debug", e, f),
   info: (e: string, f?: Record<string, unknown>) => emit("info", e, f),
   warn: (e: string, f?: Record<string, unknown>) => emit("warn", e, f),
-  error: (e: string, f?: Record<string, unknown>) => emit("error", e, f),
+  error: (e: string, f?: Record<string, unknown>) => {
+    emit("error", e, f);
+    const err = f?.error;
+    reportError(err instanceof Error ? err : new Error(typeof err === "string" ? `${e}: ${err}` : e), { event: e, ...(redact(f ?? {}) as Record<string, unknown>) });
+  },
 };
 
 export const _redactForTest = redact;

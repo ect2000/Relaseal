@@ -82,13 +82,31 @@ export async function orgOverview(tx: Tx) {
 }
 
 /** Vulnerability → affected releases across all products (graph query). */
-export async function orgVulnerabilities(tx: Tx, filter: { status?: string; q?: string }) {
+export async function orgVulnerabilities(tx: Tx, filter: { status?: string; q?: string; page?: number; pageSize?: number }) {
   const conds = [];
   if (filter.status === "pending") conds.push(inArray(vulnerabilityOccurrences.status, ["OPEN", "UNDER_REVIEW"]));
   if (filter.q) {
     const q = filter.q.trim().slice(0, 100);
     conds.push(or(ilike(vulnerabilities.id, `%${likeEscape(q)}%`), sql`${q} = any(${vulnerabilities.aliases})`, ilike(components.name, `%${likeEscape(q)}%`)));
   }
+  const where = conds.length ? and(...conds) : undefined;
+  const pageSize = Math.min(Math.max(filter.pageSize ?? 25, 1), 100);
+  const page = Math.max(filter.page ?? 1, 1);
+  const rankSql = sql`case ${vulnerabilities.severity} when 'CRITICAL' then 0 when 'HIGH' then 1 when 'MEDIUM' then 2 when 'LOW' then 3 else 4 end`;
+  // Page over vulnerabilities (most severe, most widespread first); then load their occurrences.
+  const groupRows = await tx
+    .select({ id: vulnerabilities.id, n: sql<number>`count(*)::int`, total: sql<number>`count(*) over ()`.mapWith(Number) })
+    .from(vulnerabilityOccurrences)
+    .innerJoin(vulnerabilities, eq(vulnerabilities.id, vulnerabilityOccurrences.vulnerabilityId))
+    .innerJoin(componentVersions, eq(componentVersions.id, vulnerabilityOccurrences.componentVersionId))
+    .innerJoin(components, eq(components.id, componentVersions.componentId))
+    .where(where)
+    .groupBy(vulnerabilities.id, vulnerabilities.severity)
+    .orderBy(rankSql, sql`count(*) desc`, vulnerabilities.id)
+    .limit(pageSize)
+    .offset((page - 1) * pageSize);
+  const total = groupRows[0]?.total ?? 0;
+  if (!groupRows.length) return { groups: [], total, page, pageSize };
   const rows = await tx
     .select({
       occurrenceId: vulnerabilityOccurrences.id,
@@ -111,17 +129,14 @@ export async function orgVulnerabilities(tx: Tx, filter: { status?: string; q?: 
     .innerJoin(components, eq(components.id, componentVersions.componentId))
     .innerJoin(releases, eq(releases.id, vulnerabilityOccurrences.releaseId))
     .innerJoin(products, eq(products.id, releases.productId))
-    .where(conds.length ? and(...conds) : undefined)
-    .limit(2000);
-  const groups = new Map<string, { id: string; aliases: string[]; severity: string; summary: string | null; components: Set<string>; occurrences: typeof rows }>();
-  for (const r of rows) {
-    const g = groups.get(r.vulnerabilityId) ?? { id: r.vulnerabilityId, aliases: r.aliases, severity: r.severity, summary: r.summary, components: new Set(), occurrences: [] };
-    g.components.add(`${r.component}@${r.version}`);
-    g.occurrences.push(r);
-    groups.set(r.vulnerabilityId, g);
-  }
-  const rank: Record<string, number> = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3, UNKNOWN: 4 };
-  return [...groups.values()].sort((a, b) => rank[a.severity] - rank[b.severity] || b.occurrences.length - a.occurrences.length);
+    .where(and(inArray(vulnerabilities.id, groupRows.map((g) => g.id)), ...(where ? [where] : [])))
+    .orderBy(products.name, releases.version)
+    .limit(pageSize * 200);
+  const groups = groupRows.map((g) => {
+    const occ = rows.filter((r) => r.vulnerabilityId === g.id);
+    return { id: g.id, aliases: occ[0]?.aliases ?? [], severity: occ[0]?.severity ?? "UNKNOWN", summary: occ[0]?.summary ?? null, components: new Set(occ.map((o) => `${o.component}@${o.version}`)), occurrences: occ };
+  });
+  return { groups, total, page, pageSize };
 }
 
 /** Releases whose latest parsed SBOM contains a component (by name substring or purl). */

@@ -96,3 +96,14 @@ test("auto-create for new critical findings only", async () => {
   assert.equal((created.at(-1)!.fields as { issuetype: { name: string } }).issuetype.name, "Bug");
   assert.equal(await autoCreateIssues(20, jira), 0, "not twice");
 });
+
+test("vulnerability inventory pages over vulnerabilities, not rows", async () => {
+  const { orgVulnerabilities } = await import("../../src/server/services/queries");
+  const p1 = await withOrg(A.orgId, (tx) => orgVulnerabilities(tx, { page: 1, pageSize: 1 }));
+  assert.equal(p1.total, 2);
+  assert.equal(p1.groups.length, 1);
+  assert.equal(p1.groups[0].severity, "CRITICAL", "most severe first");
+  const p2 = await withOrg(A.orgId, (tx) => orgVulnerabilities(tx, { page: 2, pageSize: 1 }));
+  assert.equal(p2.groups[0].severity, "LOW");
+  assert.equal((await withOrg(A.orgId, (tx) => orgVulnerabilities(tx, { page: 3, pageSize: 1 }))).groups.length, 0);
+});

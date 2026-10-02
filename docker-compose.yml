@@ -1,0 +1,51 @@
+# Self-hosted Relaseal: PostgreSQL, the web app and a worker.
+#   cp .env.example .env   # set APP_SECRET (32+ chars), NEXT_PUBLIC_SITE_URL, POSTGRES_PASSWORD
+#   docker compose up -d --build
+# The worker applies database migrations before it starts processing jobs; the app waits
+# for it. Put a TLS reverse proxy (Caddy, nginx, Traefik) in front of port 3000.
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: relaseal
+      POSTGRES_USER: relaseal
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U relaseal -d relaseal"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  worker:
+    build: { context: ., target: worker }
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://relaseal:${POSTGRES_PASSWORD}@db:5432/relaseal
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      # Healthy once migrations ran and the loop started.
+      test: ["CMD-SHELL", "pgrep -f scripts/worker.ts >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  app:
+    build: { context: ., target: app }
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://relaseal:${POSTGRES_PASSWORD}@db:5432/relaseal
+    ports:
+      - "${RELASEAL_PORT:-3000}:3000"
+    depends_on:
+      db: { condition: service_healthy }
+      worker: { condition: service_healthy }
+
+volumes:
+  db-data:

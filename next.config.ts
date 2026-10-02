@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const dev = process.env.NODE_ENV === "development";
 const config: NextConfig = {
   poweredByHeader: false,
+  // Docker images build a self-contained server (NEXT_OUTPUT=standalone); Vercel ignores it.
+  ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" as const } : {}),
   // Sigstore verification must run on the unbundled packages (bundling breaks checkpoint parsing).
   serverExternalPackages: ["sigstore", "@sigstore/verify", "@sigstore/core", "@sigstore/bundle", "@sigstore/tuf", "@sigstore/sign", "tuf-js"],
   // SBOM uploads; Vercel caps request bodies at 4.5 MB, larger SBOMs come in as release assets.

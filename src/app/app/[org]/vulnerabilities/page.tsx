@@ -3,6 +3,7 @@ import { requireOrg } from "@/server/auth/guard";
 import { withOrg } from "@/server/db/client";
 import { orgVulnerabilities } from "@/server/services/queries";
 import { FindingStatus, Severity } from "@/components/app/bits";
+import { Pager, pageOf } from "@/components/app/pager";
 
 export const metadata = { title: "Vulnerabilities" };
 
@@ -11,12 +12,13 @@ export default async function Vulns({
   searchParams,
 }: {
   params: Promise<{ org: string }>;
-  searchParams: Promise<{ status?: string; q?: string }>;
+  searchParams: Promise<{ status?: string; q?: string; page?: string }>;
 }) {
   const { org: slug } = await params;
-  const { status, q } = await searchParams;
+  const { status, q, page } = await searchParams;
   const ctx = await requireOrg(slug);
-  const groups = await withOrg(ctx.org.id, (tx) => orgVulnerabilities(tx, { status, q: q?.slice(0, 100) }));
+  const result = await withOrg(ctx.org.id, (tx) => orgVulnerabilities(tx, { status, q: q?.slice(0, 100), page: pageOf(page) }));
+  const groups = result.groups;
   return (
     <div className="rs-stack">
       <div className="rs-head">
@@ -68,6 +70,7 @@ export default async function Vulns({
           </section>
         ))
       )}
+      <Pager base={`/app/${slug}/vulnerabilities`} params={{ status, q }} page={result.page} pageSize={result.pageSize} total={result.total} />
     </div>
   );
 }

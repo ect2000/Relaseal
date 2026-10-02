@@ -118,7 +118,7 @@ test("signup → org → product → release → SBOM → passport → export", 
   await page.getByLabel("Provider").selectOption("gitlab");
   await page.getByLabel("Server URL").fill("https://10.0.0.7");
   await page.getByLabel("Access token").fill("glpat-e2e-not-real");
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await page.locator("form", { has: page.getByLabel("Access token") }).getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByText("Private or local addresses are not allowed.")).toBeVisible();
 
   // One-click OAuth: the start route redirects to GitLab with PKCE and a browser-bound state.

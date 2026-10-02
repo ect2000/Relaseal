@@ -3,6 +3,9 @@ import { requireOrg } from "@/server/auth/guard";
 import { withOrg } from "@/server/db/client";
 import { can } from "@/server/domain/roles";
 import { listIncidents } from "@/server/services/incidents";
+import { sql } from "drizzle-orm";
+import { incidents } from "@/server/db/schema";
+import { Pager, pageOf } from "@/components/app/pager";
 import { SRP_PORTAL } from "@/server/compliance/reporting";
 import { ActionForm, SubmitButton } from "@/components/app/forms";
 import { When } from "@/components/app/bits";
@@ -17,10 +20,11 @@ const KIND: Record<string, string> = {
   vulnerability_case: "Vulnerability case",
 };
 
-export default async function Incidents({ params }: { params: Promise<{ org: string }> }) {
+export default async function Incidents({ params, searchParams }: { params: Promise<{ org: string }>; searchParams: Promise<{ page?: string }> }) {
   const { org: slug } = await params;
+  const page = pageOf((await searchParams).page);
   const ctx = await requireOrg(slug);
-  const list = await withOrg(ctx.org.id, (tx) => listIncidents(tx));
+  const { list, total } = await withOrg(ctx.org.id, async (tx) => ({ list: await listIncidents(tx, { page, pageSize: 50 }), total: (await tx.select({ n: sql<number>`count(*)::int` }).from(incidents))[0].n }));
   const now = new Date();
   return (
     <div className="rs-stack">
@@ -57,7 +61,9 @@ export default async function Incidents({ params }: { params: Promise<{ org: str
               </tbody>
             </table>
           )}
+          <Pager base={`/app/${slug}/incidents`} params={{}} page={page} pageSize={50} total={total} />
         </section>
+
         {can(ctx.role, "framework.manage") && (
           <section className="rs-card" aria-labelledby="new">
             <header><h2 id="new">Open a case</h2></header>

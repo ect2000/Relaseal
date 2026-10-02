@@ -301,7 +301,8 @@ export async function saveReport(tx: Tx, actor: Actor, incidentId: string, stage
   return row;
 }
 
-export async function listIncidents(tx: Tx) {
-  const rows = await tx.select().from(incidents).orderBy(desc(incidents.awareAt));
+export async function listIncidents(tx: Tx, opts: { page?: number; pageSize?: number } = {}) {
+  const pageSize = Math.min(Math.max(opts.pageSize ?? 50, 1), 200);
+  const rows = await tx.select().from(incidents).orderBy(desc(incidents.awareAt)).limit(pageSize).offset((Math.max(opts.page ?? 1, 1) - 1) * pageSize);
   return rows.map((i) => ({ ...i, deadlines: deadlines({ kind: i.kind, awareAt: i.awareAt, correctiveMeasureAt: i.correctiveMeasureAt, notificationSubmittedAt: i.notificationSubmittedAt }) }));
 }

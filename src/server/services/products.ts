@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, isNull, sql } from "drizzle-orm";
 import type { Tx } from "../db/client";
 import { products, releases, repositories, providerConnections } from "../db/schema";
 import { DEFAULT_REQUIREMENT_KEYS, REQUIREMENT_KEYS } from "../domain/completeness";
@@ -36,8 +36,21 @@ export async function createProduct(
   return p;
 }
 
-export async function listProducts(tx: Tx) {
-  const rows = await tx.select().from(products).where(isNull(products.archivedAt)).orderBy(products.name);
+export async function countProducts(tx: Tx, q?: string) {
+  const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(products).where(and(isNull(products.archivedAt), q ? ilike(products.name, `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`) : undefined));
+  return n;
+}
+
+export async function listProducts(tx: Tx, opts: { q?: string; page?: number; pageSize?: number } = {}) {
+  const pageSize = Math.min(Math.max(opts.pageSize ?? 500, 1), 500);
+  const page = Math.max(opts.page ?? 1, 1);
+  const rows = await tx
+    .select()
+    .from(products)
+    .where(and(isNull(products.archivedAt), opts.q ? ilike(products.name, `%${opts.q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`) : undefined))
+    .orderBy(products.name)
+    .limit(pageSize)
+    .offset((page - 1) * pageSize);
   if (!rows.length) return [];
   const counts = await tx
     .select({ productId: releases.productId, n: sql<number>`count(*)::int`, latest: sql<Date | null>`max(${releases.publishedAt})` })
