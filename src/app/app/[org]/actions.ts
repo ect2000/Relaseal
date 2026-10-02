@@ -12,6 +12,8 @@ import { providerFor } from "@/server/services/source";
 import { importSbom } from "@/server/services/sbom";
 import { importScannerReport } from "@/server/services/scanner-import";
 import { recordAttestation, registerImage } from "@/server/services/supply-chain";
+import { createShare, revokeShare } from "@/server/services/shares";
+import type { SecretState } from "./settings/developers/actions";
 import { enqueue } from "@/server/jobs/queue";
 import { recordDecision, recordRiskReview, approveRelease, attachDocument } from "@/server/services/governance";
 import { changeMemberRole, inviteMember, revokeInvitation, setRequireMfa } from "@/server/services/orgs";
@@ -145,6 +147,34 @@ export async function uploadBundleAction(slug: string, releaseId: string, _: Act
     let ok = 0;
     for (const b of items.slice(0, 20)) if ((await recordAttestation(actor, uuid(releaseId), b, "upload")).verified) ok++;
     return `${items.length} bundle(s) processed, ${ok} verified.`;
+  });
+}
+
+export async function createShareAction(slug: string, productId: string, releaseId: string, _: SecretState, data: FormData): Promise<SecretState> {
+  let url = "";
+  const res = await run(slug, "framework.approve", async (_ctx, actor) => {
+    const days = Number(text(data, "days", 4));
+    const r = await withOrg(actor.orgId, (tx) =>
+      createShare(tx, actor, {
+        productId: uuid(productId),
+        releaseId: data.get("latest") === "on" ? null : uuid(releaseId),
+        label: text(data, "label", 120),
+        days: Number.isFinite(days) && days > 0 ? days : null,
+        includeSbom: data.get("sbom") === "on",
+        includeVex: data.get("vex") === "on",
+        includeDeclaration: data.get("declaration") === "on",
+      }),
+    );
+    url = r.url;
+    return "Link created. Copy it now — it is not shown again.";
+  });
+  return res?.ok ? { ...res, secret: url } : res;
+}
+
+export async function revokeShareAction(slug: string, id: string, _: ActionState, _d: FormData) {
+  return run(slug, "framework.approve", async (_ctx, actor) => {
+    await withOrg(actor.orgId, (tx) => revokeShare(tx, actor, uuid(id)));
+    return "Link revoked.";
   });
 }
 

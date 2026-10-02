@@ -8,6 +8,7 @@ import { auditPage, sbomComponentPage } from "@/server/services/queries";
 import { previousReleaseId, releaseDiff } from "@/server/services/exports";
 import { providerFor } from "@/server/services/source";
 import { SupplyChain } from "./supply-chain";
+import { Shares } from "./shares";
 import { DOCUMENT_KINDS } from "@/server/services/governance";
 import { STATUS_LABEL } from "@/server/domain/vex";
 import { log } from "@/server/log";
@@ -154,6 +155,7 @@ export function OverviewTab({ p, ctx, base }: P & { base: string }) {
           </section>
         )}
         <SupplyChain orgId={ctx.org.id} slug={slug} releaseId={p.release.id} write={write} />
+        <Shares orgId={ctx.org.id} slug={slug} productId={p.product.id} releaseId={p.release.id} canShare={can(ctx.role, "framework.approve")} />
         {write && (
           <section className="rs-card" aria-labelledby="refresh">
             <header><h2 id="refresh">Refresh</h2></header>
