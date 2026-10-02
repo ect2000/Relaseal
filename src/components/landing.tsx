@@ -145,7 +145,7 @@ export function Landing() {
               [
                 "01",
                 "Connect your engineering workflow",
-                "Connect GitHub, GitLab, Bitbucket (Cloud and Data Center), Azure DevOps or Gitea/Forgejo — cloud or self-managed — or push releases and SBOMs from any CI through the API.",
+                "Connect GitHub, GitLab, Bitbucket (Cloud and Data Center), Azure DevOps or Gitea/Forgejo — cloud or self-managed — or push releases, SBOMs, scanner reports and signatures from any CI with ready-made templates.",
               ],
               [
                 "02",
@@ -259,7 +259,7 @@ export function Landing() {
             </p>
             <Incident />
             <p className="tiny">
-              Demo workflow. No reports are submitted. No ENISA integration.
+              Demo workflow. Relaseal prepares the ENISA Single Reporting Platform fields; you submit them (ENISA offers no API).
             </p>
           </div>
         </section>
@@ -326,7 +326,7 @@ export function Landing() {
                 </div>
                 <div>
                   <span className="eyebrow accent">
-                    THE RELASEAL APPROACH · PLANNED
+                    THE RELASEAL APPROACH
                   </span>
                   {[
                     "Continuous evidence collection",

@@ -13,6 +13,14 @@
 - Phase 2: product profile, support lifecycle, scope assistant, CRA requirement map with control evaluation and evidence linking, risk register, Annex VII technical file, Article 14 incident cases and report drafts.
 - Phase 3: public API with scoped tokens, signed webhooks, framework catalogue, Ask Relaseal.
 - Hash-chained, append-only audit log.
+- Code hosts: GitHub (public, App), GitLab, Bitbucket Cloud/Data Center, Azure DevOps, Gitea/Forgejo, GitHub Enterprise Server — one-click OAuth or tokens, repository discovery and one-click import, managed webhooks.
+- CRA outputs: ENISA Single Reporting Platform assistant (fields prepared in English, submission recorded; no API exists), coordinated vulnerability disclosure policy with public intake form and `security.txt` (RFC 9116), CSAF 2.0 advisories with a public provider directory, EU declaration of conformity (Annex V, simplified Annex VI) in Spanish and English.
+- CI: uploader script and templates for GitHub Actions, GitLab CI, Bitbucket Pipelines, Azure Pipelines and Jenkins; scanner imports (Trivy, Grype, Snyk, Dependency-Track); artifact digests and container images; Sigstore signature and SLSA provenance verification, GitHub artifact attestations.
+- Customer share links: a private page per customer or tender with passport summary, SBOM, VEX, public advisories and the approved declaration; expiry, revocation, view count.
+- Jira and Linear issues from findings, risks and incident cases, with status sync and optional auto-creation.
+- Enterprise: SSO (OIDC, SAML) with DNS-verified domains and optional enforcement, SCIM 2.0 provisioning; Stripe billing with plans and a 30-day trial (self-hosted installs are unlimited).
+- Operations: Docker images and Compose (app, worker, PostgreSQL), `/api/health`, Sentry error reporting.
+- Interface in Spanish and English (per-user choice; browser language by default).
 
 Verified end to end on `aquasecurity/trivy` (5 releases: CI runs, checks, 47 assets, SBOM, 17–78 OSV findings per release).
 
@@ -22,7 +30,9 @@ Verified end to end on `aquasecurity/trivy` (5 releases: CI runs, checks, 47 ass
 
 ## Planned (not available)
 
-SSO, additional frameworks, AI-drafted documentation. See `ROADMAP.md`.
+Additional frameworks, AI-drafted documentation, signed passports. See `ROADMAP.md`.
+
+Not verified against live third-party accounts yet: OAuth apps of each code host, SSO with a real Entra ID / Okta / Google tenant, Stripe checkout, Jira/Linear workspaces. They are covered by tests against simulated services.
 
 ## Language rules
 

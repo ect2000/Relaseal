@@ -148,3 +148,40 @@ Not requested: write of anything, administration, secrets, Dependabot alerts, co
 ## OSV.dev
 
 `POST /v1/querybatch` (500 queries per call) then `GET /v1/vulns/{id}` per unique id (cached per run). Queries by purl when available, otherwise ecosystem + name + version. Withdrawn advisories are ignored; alias groups are collapsed; severity comes from the advisory's `database_specific.severity` (GHSA) or `UNKNOWN`. Relaseal records OSV as the source of every finding and does not claim to be an authoritative vulnerability database.
+
+## CI uploader and templates
+
+`/ci/relaseal.sh` (served by every deployment) registers a release from any pipeline and sends its evidence through the public API: SBOM (generated with `syft` if none is given), artifact digests, a container image reference, a scanner report (generated with `trivy`/`grype` if available) and Sigstore bundles. It needs `RELASEAL_URL`, `RELASEAL_TOKEN` (API token with write scope) and `RELASEAL_PRODUCT`; all other variables are optional and documented at the top of the script. Uploads are idempotent (same release version, same SBOM digest), so re-running a pipeline does not duplicate evidence. By default an upload failure only warns; `RELASEAL_FAIL_ON_ERROR=1` fails the build.
+
+Settings → API & webhooks shows ready-to-paste templates for GitHub Actions, GitLab CI, Bitbucket Pipelines, Azure Pipelines and Jenkins with the organization URL and product filled in.
+
+| Endpoint (`/api/v1/releases/{release}/…`) | Body |
+| --- | --- |
+| `sbom` | CycloneDX or SPDX JSON |
+| `scan-results` | Trivy (`--format json`), Grype (`-o json`), Snyk CLI (`--json`), Dependency-Track finding packaging format |
+| `artifacts` | `{ artifacts: [{ name, sha256, sizeBytes?, kind? }] }` (`kind: "oci_image"` for images) |
+| `images` | `{ reference }` — the digest is resolved from the registry |
+| `attestations` | Sigstore bundle JSON (cosign `--bundle`, `gh attestation download`) |
+
+## Scanner reports
+
+Scanner reports go through the same pipeline as SBOM correlation. The release SBOM must be uploaded first: each reported vulnerability is matched to an SBOM component (by purl, else ecosystem + name + version) and reuses an existing vulnerability record when the scanner reports an alias (e.g. a CVE for an OSV/GHSA record). The scanner (`trivy`, `grype`, `snyk`, `dependency-track`) is recorded as the finding source. Findings for packages that are not in the SBOM are counted and returned as unmatched, not silently added. Unknown formats are refused, never guessed.
+
+## Container images (OCI)
+
+Image references are parsed with Docker Hub defaults (`nginx` → `docker.io/library/nginx:latest`), registries with ports and digests; repository names must be lowercase and registries valid hostnames. For public images Relaseal resolves the manifest digest anonymously (registry token flow) and lists OCI referrers to find attached Sigstore bundles. Private registries: send the digest and bundles from CI instead — Relaseal never stores registry credentials.
+
+## Signatures and provenance (Sigstore, SLSA, GitHub attestations)
+
+Bundles are verified with `sigstore` (Fulcio certificate chain, Rekor transparency-log inclusion, signature over the subject digest) against the public-good trust root, fetched over TUF from `tuf-repo-cdn.sigstore.dev`. The subject digest must match an artifact or image of the release; the signer identity (workflow, repository, issuer) and the SLSA provenance claims (builder, source repository, commit) are recorded and compared with the release. A bundle that fails verification is stored as evidence of the failure, never as a valid signature.
+
+For GitHub repositories, artifact attestations are also fetched from the GitHub attestations API for each release asset digest (bundles are delivered Snappy-compressed; Relaseal decodes them without native modules).
+
+## Issue trackers (Jira, Linear)
+
+Connected per organization in Settings → Issue tracker; the credential is verified, then sealed with `APP_SECRET`.
+
+- **Jira Cloud:** base URL `https://<site>.atlassian.net`, credential `email:API token` (Basic). **Jira Data Center:** personal access token (Bearer). Project `KEY` or `KEY/IssueType` (default Bug). REST API v2.
+- **Linear:** API key and team key. GraphQL API.
+
+Findings, risks and incident cases get a "Create issue" button; the issue links back to Relaseal. The scheduler syncs status (Jira status category, Linear state type → open / in progress / done) and can create issues automatically for new CRITICAL (or CRITICAL and HIGH) findings. Relaseal never closes or edits issues; the tracker status is shown as information, and decisions (VEX, risk acceptance) are still recorded in Relaseal.

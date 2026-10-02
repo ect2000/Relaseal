@@ -50,7 +50,7 @@ export const faqs = [
   ],
   [
     "Does Relaseal replace vulnerability scanners?",
-    'No. Relaseal correlates the components in your SBOMs with public advisories from OSV.dev and records who decided what about each finding. It works alongside the scanners and SBOM generators you already use.',
+    'No. Relaseal correlates the components in your SBOMs with public advisories from OSV.dev, imports reports from Trivy, Grype, Snyk and Dependency-Track, and records who decided what about each finding. It works alongside the scanners and SBOM generators you already use.',
   ],
   [
     "Does Relaseal certify CRA compliance?",
@@ -58,7 +58,7 @@ export const faqs = [
   ],
   [
     "Does Relaseal submit reports to ENISA?",
-    'No. Relaseal tracks Article 14 deadlines and prepares draft reports from your evidence for human approval. Reports are submitted by you through ENISA’s Single Reporting Platform; ENISA offers no submission API at initial release.',
+    'No. Relaseal tracks Article 14 deadlines and prepares the Single Reporting Platform fields (in English, as ENISA requires) from your evidence for human approval. You submit them through ENISA’s platform and record the reference in Relaseal; ENISA offers no submission API.',
   ],
   [
     "Will Relaseal integrate with GitHub?",
@@ -66,6 +66,26 @@ export const faqs = [
   ],
   [
     "Does it work with GitLab, Bitbucket or Azure DevOps?",
-    'Yes. Native connectors cover GitLab (gitlab.com and self-managed), Bitbucket Cloud and Data Center, Azure DevOps, Gitea/Forgejo and GitHub Enterprise Server, using a read-only access token that is verified and stored encrypted. Webhooks capture each new release; any other CI can push releases and SBOMs through the API.',
+    'Yes. Native connectors cover GitLab (gitlab.com and self-managed), Bitbucket Cloud and Data Center, Azure DevOps, Gitea/Forgejo and GitHub Enterprise Server, through one-click sign-in or a read-only access token that is verified and stored encrypted. Relaseal lists the repositories it can see so you can import them in one click, and webhooks capture each new release.',
+  ],
+  [
+    "Can I send evidence from my CI pipeline?",
+    'Yes. A small uploader script with ready-made templates for GitHub Actions, GitLab CI, Bitbucket Pipelines, Azure Pipelines and Jenkins registers the release and sends the SBOM, artifact digests, container images, scanner reports and Sigstore signatures. Signatures and SLSA provenance are verified, not just stored.',
+  ],
+  [
+    "Which CRA documents does Relaseal help prepare?",
+    'A coordinated vulnerability disclosure policy with a public report form and security.txt, CSAF 2.0 security advisories, the EU declaration of conformity (Annex V and the simplified Annex VI, in Spanish and English), the technical file structure of Annex VII and Article 14 notification drafts. Every document is reviewed and approved by your team; Relaseal does not sign or submit on your behalf.',
+  ],
+  [
+    "Can we share evidence with our customers?",
+    'Yes. A private link per customer or tender shows the release summary, SBOM, VEX, public advisories and the approved declaration. Links can expire, are revocable and count views.',
+  ],
+  [
+    "Does it support single sign-on?",
+    'Yes. OIDC and SAML with Microsoft Entra ID, Okta, Google Workspace, Keycloak and others, limited to email domains you verify, plus SCIM 2.0 provisioning. Findings, risks and incidents can also open issues in Jira or Linear.',
+  ],
+  [
+    "Is Relaseal available in Spanish? Can we host it ourselves?",
+    'The interface is available in Spanish and English. Relaseal can run on your own infrastructure with Docker (application, worker and PostgreSQL).',
   ],
 ];

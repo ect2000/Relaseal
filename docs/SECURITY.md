@@ -28,6 +28,23 @@ Relaseal stores evidence that customers may rely on in front of auditors and mar
 - **Logging:** single-line JSON with recursive redaction of token/secret/password/authorization/cookie/private/api-key fields. Raw exception text is never shown to tenants (only messages Relaseal authored).
 - **Dependencies:** `npm audit` clean on 2026-10-01 (drizzle-kit was dropped because of a transitive esbuild advisory; migrations are hand-written SQL).
 
+## Enterprise identity, public surfaces and billing
+
+| Surface | Threat | Control |
+| --- | --- | --- |
+| SSO (OIDC) | Login CSRF, code injection, token substitution | Authorization code + PKCE (S256); sealed state (org, nonce, verifier, `next`, 10-minute expiry) bound to a cookie nonce; `id_token` verified against the issuer's JWKS (issuer, audience = client id, 2-minute skew) and its `nonce` checked; `email_verified: false` refused. Client secret sealed with `APP_SECRET` |
+| SSO (SAML) | Forged or replayed assertions | Signed assertions required (SHA-256), audience = SP entity id, 2-minute skew; assertion ids remembered for 24 h and replays refused (`sso_assertions`); RelayState sealed and bound to a cookie |
+| SSO (both) | An IdP signing in addresses it does not own | SSO only accepts emails of domains the organization proved via DNS TXT; existing accounts are linked only on a verified-domain match. SSO sessions count as MFA (`sessions.auth_method`). When SSO is required, password sign-in is refused for members; owners keep password access for emergencies (protect them with 2FA) |
+| SCIM 2.0 | Token theft, privilege escalation | Bearer tokens shown once, stored as SHA-256, revocable, last use recorded; SCIM can create, update and deactivate members but cannot change or deactivate owners; plan limits apply |
+| Vulnerability intake (`/trust/{org}/security`) | Spam, abuse | No account needed; 5 reports per IP per hour and 100 per organization per day; length limits; reports are data only (never rendered as HTML); the policy page and `security.txt` are published only when the organization enables them |
+| Customer share links (`/share/{token}`) | Link leakage, enumeration, over-sharing | 32-character random tokens stored as SHA-256 and shown once; optional expiry; revocable; views counted; `noindex`; downloads rate limited (120/h per IP) and `no-store`. Only TLP:WHITE/GREEN advisories and the EU declaration *approved at its current digest* are included; creating links requires an approval role |
+| Issue trackers | Credential leakage, SSRF | Jira/Linear credentials verified, sealed, never displayed; Jira base URL through the SSRF guard; Relaseal only creates issues and reads their status |
+| Stripe webhook | Spoofed plan changes | `Stripe-Signature` v1 HMAC-SHA256 over `t.payload` in constant time, 5-minute tolerance; event ids stored (`billing_events`) so retries are idempotent; the organization comes from Relaseal's own metadata on the Stripe customer/subscription |
+| Health endpoint | Information disclosure | Counts only (queue depth, oldest job age), no tenant data |
+| Error reporting (Sentry) | Leaking secrets to a third party | Same redaction as the logger; only server errors; rate limited to 30/min |
+
+ENISA's Single Reporting Platform has no API: Relaseal prepares the fields and records what the user submitted (reference, time, content digest); it never submits on the user's behalf.
+
 ## Privileged (system) database access
 
 Owner-role queries bypass RLS and are confined to: identity (`users`, `sessions`, `memberships`, `invitations`, `organizations`), auth rate limits, webhook routing (find orgs tracking a repository id), job claiming, cron housekeeping, and migrations. None takes tenant ids from user input without a membership check.
